@@ -170,6 +170,7 @@ double zb_sell_limit(double price, double qty, double sl, double sl_qty, double 
 
 void attach_brackets(uint64_t id, uint8_t side, double sl, double sl_qty, double tp, double tp_qty){
     struct account *a = zb.account;
+    if(!id) return;
     uint64_t sl_id = 0;
     if(!isnan(sl)) sl_id = a->attach_sl(a, id, 0, sl, isnan(sl_qty) ? -1 : sl_qty, side);
     if(!isnan(tp)) a->attach_tp(a, id, sl_id, tp, isnan(tp_qty) ? -1 : tp_qty, side);

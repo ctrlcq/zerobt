@@ -6,14 +6,19 @@
 
 double number(cJSON *o, const char *key, double def);
 int check_keys(const char *path, cJSON *o, const char **keys);
+int read_market(const char *path, cJSON *s, struct symbol_config *c);
 
 const char *config_keys[] = { "balance", "symbols", NULL };
-const char *symbol_keys[] = { "maker", "taker", "slippage", NULL };
+const char *symbol_keys[] = {
+    "market", "maker", "taker", "slippage", "multiplier", "leverage", "initial", "maintenance",
+    "initial_margin", "maintenance_margin", "shortable", NULL
+};
+const char *market_names[] = { "none", "spot", "perp", "stock", "forex", "future", NULL };
 
 struct config default_config(void){
     return (struct config){
         .balance = 10000,
-        .symbol = { .name = "symbol" },
+        .symbol = { .name = "symbol", .market = MARKET_NONE, .multiplier = 1, .shortable = true },
     };
 }
 
@@ -48,10 +53,61 @@ int read_config(const char *path, struct config *c){
         c->symbol.maker = number(s, "maker", c->symbol.maker);
         c->symbol.taker = number(s, "taker", c->symbol.taker);
         c->symbol.slippage = number(s, "slippage", c->symbol.slippage);
+        err |= read_market(path, s, &c->symbol);
     }
 
     cJSON_Delete(root);
     return err;
+}
+
+int read_market(const char *path, cJSON *s, struct symbol_config *c){
+    cJSON *m = cJSON_GetObjectItem(s, "market");
+    if(m){
+        const char *name = cJSON_GetStringValue(m);
+        int found = -1;
+        for(int i = 0; name && market_names[i]; i++) if(strcmp(name, market_names[i]) == 0) found = i;
+        if(found < 0){
+            fprintf(stderr, "%s: unknown market (none, spot, perp, stock, forex, future)\n", path);
+            return 1;
+        }
+        c->market = found;
+    }
+
+    // use preset from "market" by default
+    switch(c->market){
+        case MARKET_SPOT:   c->initial = 100;      c->maintenance = 0;   c->shortable = false; break;
+        case MARKET_PERP:   c->initial = 10;       c->maintenance = 0.4; c->shortable = true;  break;
+        case MARKET_STOCK:  c->initial = 50;       c->maintenance = 25;  c->shortable = true;  break;
+        case MARKET_FOREX:  c->initial = 100 / 30.0; c->maintenance = 100 / 60.0; c->shortable = true; break;
+        case MARKET_FUTURE: c->shortable = true; break;
+    }
+
+    double leverage = number(s, "leverage", 0);
+    if(cJSON_GetObjectItem(s, "leverage") && leverage < 1){
+        fprintf(stderr, "%s: leverage must be >= 1\n", path);
+        return 1;
+    }
+    if(leverage) c->initial = 100 / leverage;
+
+    // and explicit keys override it
+    c->initial = number(s, "initial", c->initial);
+    c->maintenance = number(s, "maintenance", c->maintenance);
+    c->initial_margin = number(s, "initial_margin", c->initial_margin);
+    c->maintenance_margin = number(s, "maintenance_margin", c->initial_margin ? c->initial_margin : c->maintenance_margin);
+    c->multiplier = number(s, "multiplier", c->multiplier);
+
+    cJSON *sh = cJSON_GetObjectItem(s, "shortable");
+    if(sh) c->shortable = cJSON_IsTrue(sh);
+
+    if(c->market == MARKET_FUTURE && !c->initial_margin){
+        fprintf(stderr, "%s: future needs \"initial_margin\" (per contract)\n", path);
+        return 1;
+    }
+    if(c->multiplier <= 0 || c->initial < 0 || c->maintenance < 0 || (c->initial && c->maintenance > c->initial)){
+        fprintf(stderr, "%s: needs multiplier > 0, and 0 <= maintenance <= initial\n", path);
+        return 1;
+    }
+    return 0;
 }
 
 double number(cJSON *o, const char *key, double def){

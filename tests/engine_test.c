@@ -12,10 +12,11 @@ struct bars {
 };
 
 int failed = 0;
-struct config cfg = { .balance = 10000 };
+struct config cfg;
 
 void bar(struct bars *b, double o, double h, double l, double c);
 struct data as_data(struct bars *b);
+struct config fees(double maker, double taker);
 void check(const char *name, double got, double want);
 
 void gap_through_stop(void);
@@ -29,8 +30,15 @@ void maker_taker_fees(void);
 void netting_add_total_qty(void);
 void flip_splits_fill(void);
 void reduce_only_oversized(void);
+void spot_needs_cash(void);
+void spot_no_short(void);
+void perp_leverage(void);
+void pending_reserves_margin(void);
+void future_fixed_margin(void);
 
 int main(void){
+    cfg = default_config();
+
     gap_through_stop();
     sl_before_tp();
     limit_fills();
@@ -42,6 +50,11 @@ int main(void){
     netting_add_total_qty();
     flip_splits_fill();
     reduce_only_oversized();
+    spot_needs_cash();
+    spot_no_short();
+    perp_leverage();
+    pending_reserves_margin();
+    future_fixed_margin();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -211,7 +224,7 @@ void maker_taker_fees(void){
     bar(&b, 104, 106, 103, 105);
     bar(&b, 105, 106, 104, 105);
 
-    struct config c = { .balance = 10000, .symbol = { .maker = 0.02, .taker = 0.1 } };
+    struct config c = fees(0.02, 0.1);
     struct data d = as_data(&b);
     struct account a = init_account(&c);
     zb_init(&d, &a);
@@ -258,7 +271,7 @@ void flip_splits_fill(void){
     bar(&b, 105, 106, 104, 105);
     bar(&b, 105, 106, 104, 105);
 
-    struct config c = { .balance = 10000, .symbol = { .taker = 0.1 } };
+    struct config c = fees(0, 0.1);
     struct data d = as_data(&b);
     struct account a = init_account(&c);
     zb_init(&d, &a);
@@ -293,7 +306,7 @@ void reduce_only_oversized(void){
     bar(&b, 110, 111, 109, 110);
     bar(&b, 110, 111, 109, 110);
 
-    struct config c = { .balance = 10000, .symbol = { .taker = 0.1 } };
+    struct config c = fees(0, 0.1);
     struct data d = as_data(&b);
     struct account a = init_account(&c);
     zb_init(&d, &a);
@@ -312,6 +325,142 @@ void reduce_only_oversized(void){
     check("reduce only: no flip", a.open.len, 0);
     check("reduce only: balance", a.balance, 10000 + 10 - 0.1 - 0.11);
     destroy_account(&a);
+}
+
+void spot_needs_cash(void){
+    struct bars b = {0};
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+
+    struct config c = default_config();
+    c.balance = 50;
+    c.symbol.market = MARKET_SPOT;
+    c.symbol.initial = 100;
+    c.symbol.shortable = false;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    double too_big = -1, fits = -1;
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0) too_big = zb_buy_market(1, NAN, NAN, NAN, NAN);
+        if(i == 1) fits = zb_buy_market(0.4, NAN, NAN, NAN, NAN);
+    }
+    check("spot: 100 notional on 50 rejected", too_big, 0);
+    check("spot: 40 notional accepted", fits > 0, 1);
+    check("spot: fills", a.fills.len, 1);
+    destroy_account(&a);
+}
+
+void spot_no_short(void){
+    struct bars b = {0};
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+
+    struct config c = default_config();
+    c.symbol.market = MARKET_SPOT;
+    c.symbol.initial = 100;
+    c.symbol.shortable = false;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    double naked = -1, flip = -1, reduce = -1;
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0){
+            naked = zb_sell_market(1, NAN, NAN, NAN, NAN);
+            zb_buy_market(1, NAN, NAN, NAN, NAN);
+        }
+        if(i == 1){
+            flip = zb_sell_market(2, NAN, NAN, NAN, NAN);
+            reduce = zb_sell_market(1, NAN, NAN, NAN, NAN);
+        }
+    }
+    check("no short: naked sell rejected", naked, 0);
+    check("no short: sell past long rejected", flip, 0);
+    check("no short: selling the long ok", reduce > 0, 1);
+    check("no short: flat", a.open.len, 0);
+    destroy_account(&a);
+}
+
+void perp_leverage(void){
+    struct bars b = {0};
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+
+    struct config c = default_config();
+    c.balance = 1000;
+    c.symbol.market = MARKET_PERP;
+    c.symbol.initial = 10;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    double first = -1, second = -1, rejected_brackets = -1;
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0) first = zb_buy_market(90, NAN, NAN, NAN, NAN);
+        if(i == 1){
+            second = zb_buy_market(20, 50, NAN, NAN, NAN);
+            rejected_brackets = a.active.len;
+        }
+    }
+    check("perp: 9000 notional on 1000 at 10x", first > 0, 1);
+    check("perp: 11000 notional rejected", second, 0);
+    check("perp: no brackets on a rejected order", rejected_brackets, 0);
+    destroy_account(&a);
+}
+
+void pending_reserves_margin(void){
+    struct bars b = {0};
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+
+    struct config c = default_config();
+    c.balance = 1000;
+    c.symbol.market = MARKET_PERP;
+    c.symbol.initial = 10;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    double first = -1, second = -1;
+    zb_step(0);
+    first = zb_buy_limit(90, 60, NAN, NAN, NAN, NAN);
+    second = zb_buy_limit(90, 60, NAN, NAN, NAN, NAN);
+    check("pending: 1st limit (540 margin)", first > 0, 1);
+    check("pending: 2nd limit rejected", second, 0);
+    destroy_account(&a);
+}
+
+void future_fixed_margin(void){
+    struct bars b = {0};
+    bar(&b, 5000, 5010, 4990, 5000);
+    bar(&b, 5000, 5010, 4990, 5000);
+
+    struct config c = default_config();
+    c.balance = 1000;
+    c.symbol.market = MARKET_FUTURE;
+    c.symbol.initial_margin = 400;
+    c.symbol.multiplier = 50;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    zb_step(0);
+    double two = zb_buy_market(2, NAN, NAN, NAN, NAN);
+    double one_more = zb_buy_market(1, NAN, NAN, NAN, NAN);
+    check("future: 2 contracts (800)", two > 0, 1);
+    check("future: 3rd rejected", one_more, 0);
+    destroy_account(&a);
+}
+
+struct config fees(double maker, double taker){
+    struct config c = default_config();
+    c.symbol.maker = maker;
+    c.symbol.taker = taker;
+    return c;
 }
 
 void bar(struct bars *b, double o, double h, double l, double c){

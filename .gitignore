@@ -11,3 +11,4 @@ tests/engine_test
 bench/data/
 ci/
 notes/
+.todo

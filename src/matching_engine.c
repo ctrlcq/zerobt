@@ -42,6 +42,8 @@ uint64_t attach_sl(struct account *, uint64_t order_id, uint64_t position_id, do
 uint64_t attach_tp(struct account *, uint64_t order_id, uint64_t position_id, double price, double qty, uint8_t side, char symbol[16]);
 void close_position_request(struct account *a, uint64_t id);
 void request_close(struct account *a, uint64_t id, uint8_t reason);
+bool margin_ok(uint8_t side, double qty, double price);
+double margin(double qty, double price);
 
 void remove_at(position_list *l, int i);
 
@@ -444,7 +446,48 @@ uint64_t open_position(order *order, double qty, double price){
     return new_position.id;
 }
 
+double margin(double qty, double price){
+    struct symbol_config *s = &state.account->symbol;
+    return s->initial_margin ? qty * s->initial_margin : qty * price * s->multiplier * s->initial / 100;
+}
+
+bool margin_ok(uint8_t side, double qty, double price){
+    struct account *a = state.account;
+    struct symbol_config *s = &a->symbol;
+    if(a->equity <= 0) return false;
+
+    bool unlimited = !s->initial && !s->initial_margin;
+    if(unlimited && s->shortable) return true;
+
+    // 1.only the part past the opposite direction will add exposure
+    double add = qty;
+    if(state.mode == MODE_NETTING){
+        for(int i = 0; i < a->open.len; i++){
+            position *p = &a->open.items[i];
+            if(p->side != side) add = qty > p->remaining_qty ? qty - p->remaining_qty : 0;
+        }
+    }
+    if(add <= 0) return true;
+    if(side == SIDE_SHORT && !s->shortable) return false;
+    if(unlimited) return true;
+
+    // 2. check margin used by other positions + pending entries
+    double used = 0;
+    for(int i = 0; i < a->open.len; i++) used += margin(a->open.items[i].remaining_qty, state.price);
+    for(int i = 0; i < a->active.len; i++){
+        order *o = &a->active.items[i];
+        if(o->parent_id || o->position_id || o->reduce_only) continue;
+        if(o->status != ORDER_STATUS_NEW && !can_fill(o)) continue;
+        used += margin(o->qty - o->qty_filled, o->price);
+    }
+
+    // 3. check room for this one + its fee
+    double fee = price * qty * s->taker / 100;
+    return a->equity - used - margin(add, price) - fee >= 0;
+}
+
 uint64_t buy_market(struct account *a, double qty, char *symbol){
+    if(!margin_ok(SIDE_LONG, qty, state.price)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,
@@ -465,6 +508,7 @@ uint64_t buy_market(struct account *a, double qty, char *symbol){
 }
 
 uint64_t sell_market(struct account *a, double qty, char *symbol){
+    if(!margin_ok(SIDE_SHORT, qty, state.price)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,
@@ -484,6 +528,7 @@ uint64_t sell_market(struct account *a, double qty, char *symbol){
 }
 
 uint64_t buy_limit(struct account *a, double price, double qty, char *symbol){
+    if(!margin_ok(SIDE_LONG, qty, price)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,
@@ -503,6 +548,7 @@ uint64_t buy_limit(struct account *a, double price, double qty, char *symbol){
 }
 
 uint64_t sell_limit(struct account *a, double price, double qty, char *symbol){
+    if(!margin_ok(SIDE_SHORT, qty, price)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,

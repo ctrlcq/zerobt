@@ -37,6 +37,7 @@ void pending_reserves_margin(void);
 void future_fixed_margin(void);
 void maintenance_liquidates(void);
 void multiplier_pnl(void);
+void volume_partial_fills(void);
 
 int main(void){
     cfg = default_config();
@@ -59,6 +60,7 @@ int main(void){
     future_fixed_margin();
     maintenance_liquidates();
     multiplier_pnl();
+    volume_partial_fills();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -513,6 +515,30 @@ void multiplier_pnl(void){
 
     check("multiplier: pnl", a.fills.len > 1 ? a.fills.items[1].pnl : 0, 500);
     check("multiplier: balance", a.balance, 10000 + 500 - 25 - 25.05);
+    destroy_account(&a);
+}
+
+void volume_partial_fills(void){
+    struct bars b = {0};
+    bar(&b, 100, 100, 100, 100);
+    bar(&b, 100, 100, 100, 100);
+    bar(&b, 110, 110, 110, 110);
+    bar(&b, 110, 110, 110, 110);
+
+    struct config c = cfg;
+    c.symbol.volume_pct = 50;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0) zb_buy_market(1, NAN, NAN, NAN, NAN);
+    }
+
+    check("volume: fills", a.fills.len, 2);
+    check("volume: 2nd fill", a.fills.len > 1 ? a.fills.items[1].price : 0, 110);
+    check("volume: qty", a.open.len ? a.open.items[0].remaining_qty : 0, 1);
+    check("volume: entry", a.open.len ? a.open.items[0].price : 0, 105);
     destroy_account(&a);
 }
 

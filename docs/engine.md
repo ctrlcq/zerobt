@@ -7,7 +7,7 @@
 - **Netting mode** (default): one position per symbol, opposite orders reduce / close / flip it
 - **Hedging mode:** every order opens its own position (currently only switchable in code: `state.mode` in `matching_engine_init`)
 - **Order types:** market, limit, stop (stop-limit todo), plus SL/TP brackets on entries
-- **Partial fills:** `bar_fill_power` = max qty fillable per bar (default 999)
+- **Partial fills:** `volume_pct` in the config caps fills at a % of each bar's volume, shared by all orders on that bar. The rest fills on later bars (see [Config](config.md))
 - **Margin + liquidation** per market type (see [Margin](config.md#margin))
 - Reduce-only support in the engine
 - Position ids are separate from order ids

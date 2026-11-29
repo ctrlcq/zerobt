@@ -9,6 +9,8 @@ struct symbol_config {
     uint8_t market;
     double maker, taker;
     double slippage;
+    // max % of bar volume filled per bar, 0 = unlimited
+    double volume_pct;
     double multiplier;
     // % of notional, 0 = none
     double initial, maintenance;

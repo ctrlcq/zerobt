@@ -34,6 +34,7 @@ double maintenance(double qty);
 void check_liquidation(double open, double low, double high);
 double position_qty(uint64_t id);
 bool can_fill(order *o);
+double take(order *o);
 bool limit_hit(order *o, double ref, double low, double high, double *price);
 bool stop_hit(order *o, double ref, double low, double high, double *price);
 
@@ -61,6 +62,7 @@ _Thread_local struct state {
     double slip;
     double maker, taker;
     double mult;
+    double liquidity;
     double liq;
     bool liq_dirty;
 
@@ -101,6 +103,8 @@ void seek_ohlc(struct account *a, uint64_t time, struct data *data, int idx){
 
     state.price = open;
     state.time = (uint64_t)data->t[idx];
+    double pct = a->symbol.volume_pct;
+    state.liquidity = pct ? data->v[idx] * pct / 100 : INFINITY;
 
     promote_orders(time);
 
@@ -166,6 +170,13 @@ bool can_fill(order *o){
     return o->status == ORDER_STATUS_PENDING || o->status == ORDER_STATUS_PARTIALLY_FILLED;
 }
 
+double take(order *o){
+    double q = o->qty - o->qty_filled;
+    if(q > state.liquidity) q = state.liquidity;
+    state.liquidity -= q;
+    return q;
+}
+
 bool limit_hit(order *o, double ref, double low, double high, double *price){
     if(o->side == SIDE_LONG){
         if(low > o->price) return false;
@@ -210,13 +221,14 @@ void check_market_fills(void){
         order *o = &state.account->active.items[i];
         if(!can_fill(o) || o->type != TYPE_MARKET) continue;
 
-        double bar_fill_power = 999;
+        double qty = take(o);
+        if(qty <= 0) continue;
         double price = state.price;
 
         int dir = o->side == SIDE_LONG ? 1 : -1;
         double slip = 1 + dir * state.slip / 100;
 
-        exec_fill(o, bar_fill_power, price * slip);
+        exec_fill(o, qty, price * slip);
     }
 }
 
@@ -229,8 +241,9 @@ void check_limit_fills(double open, double low, double high){
         double price;
         if(!limit_hit(o, open, low, high, &price)) continue;
 
-        double bar_fill_power = 999;
-        exec_fill(o, bar_fill_power, price);
+        double qty = take(o);
+        if(qty <= 0) continue;
+        exec_fill(o, qty, price);
     }
 }
 
@@ -243,11 +256,12 @@ void check_stop_fills(double open, double low, double high){
         double price;
         if(!stop_hit(o, open, low, high, &price)) continue;
 
-        double bar_fill_power = 999;
+        double qty = take(o);
+        if(qty <= 0) continue;
         int dir = o->side == SIDE_LONG ? 1 : -1;
         double slip = 1 + dir * state.slip / 100;
 
-        exec_fill(o, bar_fill_power, price * slip);
+        exec_fill(o, qty, price * slip);
     }
 }
 
@@ -269,12 +283,13 @@ void check_brackets(double open, double low, double high){
 
             if(c->qty < 0) c->qty = position_qty(c->position_id);
 
-            double bar_fill_power = 999;
+            double qty = take(c);
+            if(qty <= 0) continue;
             //tps dont slip
             int dir = c->side == SIDE_LONG ? 1 : -1;
             double slip = type == TYPE_LIMIT ? 1 : (1 + dir * state.slip / 100);
 
-            exec_fill(c, bar_fill_power, price * slip);
+            exec_fill(c, qty, price * slip);
         }
     }
 }

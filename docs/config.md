@@ -19,6 +19,7 @@ Account and per-symbol market settings, reusable across runs (one file per marke
 | `maker` | fee in % of trade value on limits + TPs |
 | `taker` | fee in % of trade value on market orders, stops/SLs, closes |
 | `slippage` | % against you on market orders + stops/SLs: `price * (1 ± pct / 100)`. Limits/TPs don't slip |
+| `volume_pct` | max % of a bar's volume you can fill on that bar, shared by all orders (0 = unlimited). The rest stays open as a partial fill and continues next bar. Liquidations ignore it |
 
 - Fees are `price * qty * pct / 100`, charged on every fill, entry and exit
 - Everything defaults to 0; missing keys keep the default

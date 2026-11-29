@@ -54,7 +54,7 @@ Optional, per symbol. Without `market` there's no margin model, so any size is a
 | `leverage` | sets `initial` to `100 / leverage` |
 | `initial` / `maintenance` | margin in % of notional (`qty * price * multiplier`) |
 | `initial_margin` / `maintenance_margin` | fixed margin per contract, used instead of the % ones |
-| `multiplier` | contract size / point value (default 1, only used for margin for now) |
+| `multiplier` | contract size / point value (default 1). PnL, fees and margin all scale by it |
 | `shortable` | `true` / `false` |
 
 - **Orders:** an entry is rejected (returns id 0 with no sl/tp attached) when free margin can't cover its margin + taker fee. Free margin = equity − margin on open positions − margin on pending entries. Reducing a position is always allowed however, and shorts are rejected when not shortable

@@ -36,6 +36,7 @@ void perp_leverage(void);
 void pending_reserves_margin(void);
 void future_fixed_margin(void);
 void maintenance_liquidates(void);
+void multiplier_pnl(void);
 
 int main(void){
     cfg = default_config();
@@ -57,6 +58,7 @@ int main(void){
     pending_reserves_margin();
     future_fixed_margin();
     maintenance_liquidates();
+    multiplier_pnl();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -488,6 +490,29 @@ void maintenance_liquidates(void){
     double liq = 8000 / 85.5;
     check("maintenance: closed at liq price", a.fills.len > 1 ? a.fills.items[1].price : 0, liq);
     check("maintenance: balance", a.balance, 1000 + 90 * (liq - 100));
+    destroy_account(&a);
+}
+
+void multiplier_pnl(void){
+    struct bars b = {0};
+    bar(&b, 5000, 5000, 5000, 5000);
+    bar(&b, 5000, 5000, 5000, 5000);
+    bar(&b, 5010, 5010, 5010, 5010);
+    bar(&b, 5010, 5010, 5010, 5010);
+
+    struct config c = fees(0, 0.01);
+    c.symbol.multiplier = 50;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0) zb_buy_market(1, NAN, NAN, NAN, NAN);
+        if(i == 1) zb_flatten();
+    }
+
+    check("multiplier: pnl", a.fills.len > 1 ? a.fills.items[1].pnl : 0, 500);
+    check("multiplier: balance", a.balance, 10000 + 500 - 25 - 25.05);
     destroy_account(&a);
 }
 

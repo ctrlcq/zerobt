@@ -60,6 +60,7 @@ _Thread_local struct state {
     uint8_t mode;
     double slip;
     double maker, taker;
+    double mult;
     double liq;
     bool liq_dirty;
 
@@ -73,8 +74,9 @@ struct matching_engine matching_engine_init(struct account *account){
     state.account = account;
     state.mode = MODE_NETTING;
     state.slip = account->symbol.slippage;
-    state.maker = account->symbol.maker;
-    state.taker = account->symbol.taker;
+    state.mult = account->symbol.multiplier;
+    state.maker = account->symbol.maker * state.mult;
+    state.taker = account->symbol.taker * state.mult;
     state.liq = 0;
     state.liq_dirty = false;
 
@@ -135,8 +137,8 @@ void check_liquidation(double open, double low, double high){
         for(int i = 0; i < a->open.len; i++){
             position *p = &a->open.items[i];
             int dir = p->side == SIDE_LONG ? 1 : -1;
-            k -= dir * p->remaining_qty * p->price;
-            net += dir * p->remaining_qty;
+            k -= dir * p->remaining_qty * p->price * state.mult;
+            net += dir * p->remaining_qty * state.mult;
             gross += p->remaining_qty;
         }
 
@@ -295,7 +297,7 @@ double update_unrealized(void){
         int dir = p->side == SIDE_LONG ? 1 : -1;
         double gross_pnl = dir * (state.price - p->price) * p->remaining_qty;
         p->unrealized = gross_pnl;
-        p->unrealized *= 1; // point value (todo)
+        p->unrealized *= state.mult;
     }
     return qty;
 }
@@ -446,8 +448,7 @@ trade close_position(position *pos, double qty, double price, uint8_t reason){
     int dir = pos->side == SIDE_LONG ? 1 : -1;
     double gross_pnl = dir * (price - pos->price) * remove_qty;
 
-    int point_value = 1;
-    gross_pnl *= point_value;
+    gross_pnl *= state.mult;
 
     double net_pnl = gross_pnl;
 
@@ -535,7 +536,7 @@ bool margin_ok(uint8_t side, double qty, double price){
     }
 
     // 3. check room for this one + its fee
-    double fee = price * qty * s->taker / 100;
+    double fee = price * qty * state.taker / 100;
     return a->equity - used - margin(add, price) - fee >= 0;
 }
 

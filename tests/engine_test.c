@@ -35,6 +35,7 @@ void spot_no_short(void);
 void perp_leverage(void);
 void pending_reserves_margin(void);
 void future_fixed_margin(void);
+void maintenance_liquidates(void);
 
 int main(void){
     cfg = default_config();
@@ -55,6 +56,7 @@ int main(void){
     perp_leverage();
     pending_reserves_margin();
     future_fixed_margin();
+    maintenance_liquidates();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -453,6 +455,37 @@ void future_fixed_margin(void){
     double one_more = zb_buy_market(1, NAN, NAN, NAN, NAN);
     check("future: 2 contracts (800)", two > 0, 1);
     check("future: 3rd rejected", one_more, 0);
+    destroy_account(&a);
+}
+
+void maintenance_liquidates(void){
+    struct bars b = {0};
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 101, 99, 100);
+    bar(&b, 100, 100, 94, 94);
+    bar(&b, 94, 94, 93, 93);
+    bar(&b, 93, 94, 92, 93);
+    bar(&b, 93, 94, 92, 93);
+
+    struct config c = default_config();
+    c.balance = 1000;
+    c.symbol.market = MARKET_PERP;
+    c.symbol.initial = 10;
+    c.symbol.maintenance = 5;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    double open_at_94 = -1;
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0) zb_buy_market(90, NAN, NAN, NAN, NAN);
+        if(i == 2) open_at_94 = a.open.len;
+    }
+    check("maintenance: still open at 94", open_at_94, 1);
+    check("maintenance: closed", a.closed.len, 1);
+    check("maintenance: reason", a.closed.len ? a.closed.items[0].close_reason : 0, CLOSE_REASON_LIQUIDATED);
+    check("maintenance: closed at next open", a.fills.len > 1 ? a.fills.items[1].price : 0, 93);
+    check("maintenance: balance", a.balance, 1000 - 7 * 90);
     destroy_account(&a);
 }
 

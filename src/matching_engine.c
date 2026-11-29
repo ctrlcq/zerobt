@@ -28,7 +28,8 @@ void check_market_fills(void);
 void check_limit_fills(double open, double low, double high);
 void check_stop_fills(double open, double low, double high);
 void check_brackets(double open, double low, double high);
-void update_unrealized(void);
+double update_unrealized(void);
+double maintenance(double qty);
 double position_qty(uint64_t id);
 bool can_fill(order *o);
 bool limit_hit(order *o, double ref, double low, double high, double *price);
@@ -101,11 +102,11 @@ void seek_ohlc(struct account *a, uint64_t time, struct data *data, int idx){
     check_brackets(open, low, high);
 
     state.price = data->c[idx];
-    update_unrealized();
+    double open_qty = update_unrealized();
     a->calculate_equity(a);
 
-    if(state.account->equity <= 0){
-        //bust, close everything
+    // below maintenance or liquidated -> close everything
+    if(open_qty > 0 && state.account->equity <= maintenance(open_qty)){
         for(int i = 0; i < state.account->active.len; i++){
             order *o = &state.account->active.items[i];
             o->status = ORDER_STATUS_CANCELED;
@@ -241,9 +242,12 @@ double position_qty(uint64_t id){
     return 0;
 }
 
-void update_unrealized(void){
+// return open qty over all positions
+double update_unrealized(void){
+    double qty = 0;
     for(int i = 0; i < state.account->open.len; i++){
         position *p = &state.account->open.items[i];
+        qty += p->remaining_qty;
 
         // update excursions (todo)
         int dir = p->side == SIDE_LONG ? 1 : -1;
@@ -251,6 +255,12 @@ void update_unrealized(void){
         p->unrealized = gross_pnl;
         p->unrealized *= 1; // point value (todo)
     }
+    return qty;
+}
+
+double maintenance(double qty){
+    struct symbol_config *s = &state.account->symbol;
+    return s->maintenance_margin ? qty * s->maintenance_margin : qty * state.price * s->multiplier * s->maintenance / 100;
 }
 
 void exec_fill(order *o, double qty, double price){

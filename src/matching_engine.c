@@ -41,6 +41,7 @@ uint64_t sell_limit(struct account *a, double price, double qty, char *symbol);
 uint64_t attach_sl(struct account *, uint64_t order_id, uint64_t position_id, double price, double qty, uint8_t side, char symbol[16]);
 uint64_t attach_tp(struct account *, uint64_t order_id, uint64_t position_id, double price, double qty, uint8_t side, char symbol[16]);
 void close_position_request(struct account *a, uint64_t id);
+void request_close(struct account *a, uint64_t id, uint8_t reason);
 
 void remove_at(position_list *l, int i);
 
@@ -99,6 +100,19 @@ void seek_ohlc(struct account *a, uint64_t time, struct data *data, int idx){
 
     state.price = data->c[idx];
     update_unrealized();
+    a->calculate_equity(a);
+
+    if(state.account->equity <= 0){
+        //bust, close everything
+        for(int i = 0; i < state.account->active.len; i++){
+            order *o = &state.account->active.items[i];
+            o->status = ORDER_STATUS_CANCELED;
+        }
+        for(int i = 0; i < state.account->open.len; i++){
+            position *pos = &state.account->open.items[i];
+            request_close(state.account, pos->id, CLOSE_REASON_LIQUIDATED);
+        }
+    }
 }
 
 bool can_fill(order *o){
@@ -319,7 +333,8 @@ trade close_linked(order *order, double qty, double price){
         position *p = &state.account->open.items[i];
         if(p->id != order->position_id) continue;
 
-        uint8_t reason = order->type == TYPE_STOP  ? CLOSE_REASON_STOP_LOSS
+        uint8_t reason = order->close_reason       ? order->close_reason
+                       : order->type == TYPE_STOP  ? CLOSE_REASON_STOP_LOSS
                        : order->type == TYPE_LIMIT ? CLOSE_REASON_TAKE_PROFIT
                                                    : CLOSE_REASON_MANUAL;
         return close_position(p, qty, price, reason);
@@ -388,6 +403,7 @@ trade close_position(position *pos, double qty, double price, uint8_t reason){
     uint64_t id = pos->id;
     if(pos->remaining_qty <= 0){
         pos->status = POSITION_STATUS_CLOSED;
+        pos->close_reason = reason;
         pos->closed_at = state.time;
         pos->unrealized = 0;
 
@@ -558,6 +574,10 @@ uint64_t attach_tp(struct account *a, uint64_t parent_id, uint64_t oco_id, doubl
 }
 
 void close_position_request(struct account *a, uint64_t id){
+    request_close(a, id, CLOSE_REASON_NONE);
+}
+
+void request_close(struct account *a, uint64_t id, uint8_t reason){
     position *pos = NULL;
     for(int i = 0; i < a->open.len; i++) if(a->open.items[i].id == id) { pos = &a->open.items[i]; break;}
     if(!pos) { return; }
@@ -581,6 +601,7 @@ void close_position_request(struct account *a, uint64_t id){
         .qty_filled = 0,
         .side = pos->side == SIDE_LONG ? SIDE_SHORT : SIDE_LONG,
         .type = TYPE_MARKET,
+        .close_reason = reason,
         .placed_at = state.time,
     };
     memcpy(new_order.symbol, pos->symbol, sizeof(new_order.symbol));

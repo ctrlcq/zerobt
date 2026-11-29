@@ -45,7 +45,6 @@ struct data *zb_data(void){
 void zb_step(uint32_t i){
     struct account *a = zb.account;
     seek(a, (uint64_t)zb.data->t[i], zb.data, i);
-    a->calculate_equity(a);
     a->equity_history[i] = a->equity;
     a->equity_history_length++;
     if(a->open.len) a->bars_in_market++;

@@ -1,5 +1,6 @@
 #include "broker.h"
 #include "trading_types.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -39,23 +40,34 @@ void equity(struct account *a){
     a->equity = equity;
 }
 
+bool has_buying_power(struct account *a){
+    //todo make good
+    return a->equity > 0;
+}
+
 static uint64_t buy_market(struct account *a, double qty){
+    if(!has_buying_power(a)) return 0;
     return a->me.buy_market(a, qty, a->symbol.name);
 }
 static uint64_t sell_market(struct account *a,double qty){
+    if(!has_buying_power(a)) return 0;
     return a->me.sell_market(a, qty, a->symbol.name);
 }
 static uint64_t buy_limit(struct account *a, double price, double qty){
+    if(!has_buying_power(a)) return 0;
     return a->me.buy_limit(a, price, qty, a->symbol.name);
 }
 static uint64_t sell_limit(struct account *a, double price, double qty){
+    if(!has_buying_power(a)) return 0;
     return a->me.sell_limit(a, price, qty, a->symbol.name);
 }
 
 static uint64_t attach_sl(struct account *a, uint64_t parent_id, uint64_t oco_id, double price, double qty, uint8_t side){
+    if(!has_buying_power(a)) return 0;
     return a->me.attach_sl(a, parent_id, oco_id, price, qty, side, a->symbol.name);
 }
 static uint64_t attach_tp(struct account *a, uint64_t parent_id, uint64_t oco_id, double price, double qty, uint8_t side){
+    if(!has_buying_power(a)) return 0;
     return a->me.attach_tp(a, parent_id, oco_id, price, qty, side, a->symbol.name);
 }
 

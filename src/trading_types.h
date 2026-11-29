@@ -30,11 +30,13 @@ enum {
 };
 
 enum {
+    CLOSE_REASON_NONE,
     CLOSE_REASON_ORDER,
     CLOSE_REASON_MARKET,
     CLOSE_REASON_MANUAL,
     CLOSE_REASON_STOP_LOSS,
     CLOSE_REASON_TAKE_PROFIT,
+    CLOSE_REASON_LIQUIDATED,
 };
 
 typedef struct {
@@ -47,6 +49,7 @@ typedef struct {
     uint8_t side;
     uint8_t status;
     uint8_t type;
+    uint8_t close_reason;
     char symbol[16];
     double unrealized;
     uint64_t opened_at, updated_at, closed_at;
@@ -62,6 +65,7 @@ typedef struct {
     uint8_t side;
     uint8_t status;
     uint8_t type;
+    uint8_t close_reason;
     uint64_t parent_id;
     uint64_t position_id;
     uint64_t oco_id;

@@ -1,0 +1,66 @@
+#pragma once
+#include "broker.h"
+#include "data.h"
+#include <stdint.h>
+#include <stdbool.h>
+
+// c/c++ strategies include this
+// c++ also needs extern "C" on init and update
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { ZB_TIME, ZB_OPEN, ZB_HIGH, ZB_LOW, ZB_CLOSE, ZB_VOLUME };
+enum { ZB_SMA, ZB_EMA };
+
+#define MAX_SWEEP_PARAMS 8
+
+struct param {
+    char name[32];
+    double def, min, max, step;
+};
+
+struct sweep {
+    struct param params[MAX_SWEEP_PARAMS];
+    int count;
+};
+extern struct sweep sweep;
+
+void zb_init(struct data *d, struct account *a);
+void zb_set_data(struct data *d);
+struct data *zb_data(void);
+void zb_step(uint32_t i);
+
+uint32_t zb_bars(void);
+const double *zb_series(int col);
+const char *zb_error(void);
+
+double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3);
+int zb_ta_count(void);
+const char *zb_ta_name(int i);
+
+double zb_param(const char *name, double def, double min, double max, double step);
+void zb_set_params(double *values);
+void zb_set_quiet(bool quiet);
+bool zb_quiet(void);
+
+typedef struct {
+    double id, order_id;
+    double price, qty, unrealized;
+    double opened_at;
+    int side; // 0 long, 1 short
+} zb_pos;
+
+int zb_position_count(void);
+zb_pos zb_position(int i);
+
+double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
+double zb_sell_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
+double zb_buy_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
+double zb_sell_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
+void zb_close(double id);
+void zb_flatten(void);
+
+#ifdef __cplusplus
+}
+#endif

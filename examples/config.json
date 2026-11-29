@@ -1,0 +1,6 @@
+{
+  "balance": 100000,
+  "symbols": {
+    "BTCUSDT": { "maker": 0, "taker": 0, "slippage": 0 }
+  }
+}

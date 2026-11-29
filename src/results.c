@@ -1,0 +1,354 @@
+#include "results.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdbool.h>
+#include <math.h>
+#include <unistd.h>
+
+#define STAT(x) { #x, offsetof(struct results, x) }
+
+const struct stat_field stat_fields[] = {
+    STAT(equity), STAT(balance), STAT(profit), STAT(return_pct),
+    STAT(max_dd), STAT(max_dd_pct), STAT(sharpe), STAT(bar_seconds), STAT(exposure_pct),
+    STAT(fills), STAT(fees), STAT(trades), STAT(wins), STAT(win_rate),
+    STAT(avg_win), STAT(avg_loss), STAT(profit_factor), STAT(best), STAT(worst),
+    STAT(open_positions), STAT(unrealized),
+};
+const int stat_count = sizeof(stat_fields) / sizeof(stat_fields[0]);
+
+typedef struct { double pnl, exit_qty, exit_value; uint8_t side; } trade_sum;
+
+trade_sum *sum_trades(struct account *acc);
+void plot(const char *title, const double *v, int n, int height, double base, const char *base_label, bool fill);
+void meter(double frac, const char *col);
+void histogram(struct account *acc, trade_sum *t);
+void write_json(FILE *f, struct results *r, struct account *acc, trade_sum *t);
+void write_csv(FILE *f, struct account *acc, trade_sum *t);
+bool ends_with(const char *s, const char *ext);
+int by_value(const void *a, const void *b);
+
+struct { const char *red, *green, *dim, *bold, *off; } color;
+
+struct results calculate_results(struct account *acc, struct data *d){
+    struct results r = {
+        .equity = acc->equity,
+        .balance = acc->balance,
+        .fills = acc->fills.len,
+        .profit = acc->equity - acc->start_balance,
+    };
+    r.return_pct = r.profit / acc->start_balance * 100;
+    for(int i = 0; i < acc->fills.len; i++) r.fees += acc->fills.items[i].fee;
+
+    // 1. drawdown + sharpe
+    double *e = acc->equity_history;
+    int n = acc->equity_history_length;
+    double peak = acc->start_balance, sum = 0, sq = 0;
+    int k = 0;
+    for(int i = 0; i < n; i++){
+        if(e[i] > peak) peak = e[i];
+        double dd = e[i] - peak;
+        if(dd < r.max_dd) r.max_dd = dd;
+        if(peak > 0 && dd / peak * 100 < r.max_dd_pct) r.max_dd_pct = dd / peak * 100;
+
+        double prev = i ? e[i - 1] : acc->start_balance;
+        if(prev <= 0) continue;
+        double ret = e[i] / prev - 1;
+        sum += ret;
+        sq += ret * ret;
+        k++;
+    }
+    if(k > 1 && n > 1 && n <= (int)d->length){
+        double mean = sum / k, var = sq / k - mean * mean;
+        r.bar_seconds = (d->t[n - 1] - d->t[0]) / (n - 1);
+        // crypto -> 365 days, risk free 0 (todo)
+        if(var > 0 && r.bar_seconds > 0) r.sharpe = mean / sqrt(var) * sqrt(365 * 86400 / r.bar_seconds);
+    }
+    r.exposure_pct = n ? 100.0 * acc->bars_in_market / n : 0;
+
+    r.open_positions = acc->open.len;
+    for(int i = 0; i < acc->open.len; i++) r.unrealized += acc->open.items[i].unrealized;
+
+    // 2. trades
+    trade_sum *t = sum_trades(acc);
+    double won = 0, lost = 0;
+    for(int i = 0; i < acc->closed.len; i++){
+        double p = t[acc->closed.items[i].id].pnl;
+        if(r.trades == 0 || p > r.best) r.best = p;
+        if(r.trades == 0 || p < r.worst) r.worst = p;
+        r.trades++;
+        if(p > 0){ r.wins++; won += p; }
+        else lost += p;
+    }
+    free(t);
+
+    double losses = r.trades - r.wins;
+    r.win_rate = r.trades ? 100 * r.wins / r.trades : 0;
+    r.avg_win = r.wins ? won / r.wins : 0;
+    r.avg_loss = losses ? lost / losses : 0;
+    r.profit_factor = lost < 0 ? won / -lost : won > 0 ? INFINITY : 0;
+    return r;
+}
+
+// indexed by position id
+trade_sum *sum_trades(struct account *acc){
+    uint64_t max_id = 0;
+    for(int i = 0; i < acc->fills.len; i++)
+        if(acc->fills.items[i].position_id > max_id) max_id = acc->fills.items[i].position_id;
+
+    trade_sum *t = calloc(max_id + 1, sizeof(trade_sum));
+    for(int i = 0; i < acc->closed.len; i++) t[acc->closed.items[i].id].side = acc->closed.items[i].side;
+    for(int i = 0; i < acc->open.len; i++) t[acc->open.items[i].id].side = acc->open.items[i].side;
+
+    for(int i = 0; i < acc->fills.len; i++){
+        fill *f = &acc->fills.items[i];
+        trade_sum *s = &t[f->position_id];
+        s->pnl += f->pnl - f->fee;
+        if(f->side != s->side){
+            s->exit_qty += f->qty;
+            s->exit_value += f->qty * f->price;
+        }
+    }
+    return t;
+}
+
+void print_results(struct results *r, struct account *acc){
+    bool tty = isatty(STDOUT_FILENO);
+    color.red   = tty ? "\033[31m" : "";
+    color.green = tty ? "\033[32m" : "";
+    color.dim   = tty ? "\033[2m"  : "";
+    color.bold  = tty ? "\033[1m"  : "";
+    color.off   = tty ? "\033[0m"  : "";
+
+    const char *pl = r->profit >= 0 ? color.green : color.red;
+    printf("\n%sperformance%s\n", color.bold, color.off);
+    printf("  %-14s %s%12.2f %9.2f%%%s\n", "net profit", pl, r->profit, r->return_pct, color.off);
+    printf("  %-14s %s%12.2f %9.2f%%%s  ", "max drawdown", color.red, r->max_dd, r->max_dd_pct, color.off);
+    meter(-r->max_dd_pct / 100, color.red);
+    printf("\n  %-14s %12.2f   %sper bar returns, annualised over 365 days of %.2fs bars, risk free 0%s\n",
+           "sharpe", r->sharpe, color.dim, r->bar_seconds, color.off);
+    printf("  %-14s %12s %9.2f%%  ", "exposure", "", r->exposure_pct);
+    meter(r->exposure_pct / 100, "");
+    printf("\n  %-14s %12.2f\n", "fees", r->fees);
+
+    printf("\n%strades%s %.0f\n", color.bold, color.off, r->trades);
+    printf("  %-14s %12s %9.2f%%  ", "win rate", "", r->win_rate);
+    meter(r->win_rate / 100, color.green);
+    printf("  %.0f won / %.0f lost\n", r->wins, r->trades - r->wins);
+    printf("  %-14s %s%12.2f%s\n", "avg win", color.green, r->avg_win, color.off);
+    printf("  %-14s %s%12.2f%s\n", "avg loss", color.red, r->avg_loss, color.off);
+    printf("  %-14s %12.2f\n", "profit factor", r->profit_factor);
+    printf("  %-14s %s%12.2f%s / %s%.2f%s\n", "best / worst", color.green, r->best, color.off, color.red, r->worst, color.off);
+    if(r->open_positions)
+        printf("  %-14s %12.2f   %s%.0f still open, unrealized. in net profit + equity, not in the trade stats%s\n",
+               "open", r->unrealized, color.dim, r->open_positions, color.off);
+
+    int n = acc->equity_history_length;
+    if(n <= 0 || !acc->equity_history) return;
+    plot("equity", acc->equity_history, n, 15, acc->start_balance, "start balance", false);
+
+    // drawdown in %
+    double *dd = malloc(sizeof(double) * n);
+    double peak = acc->start_balance;
+    for(int i = 0; i < n; i++){
+        double e = acc->equity_history[i];
+        if(e > peak) peak = e;
+        dd[i] = peak > 0 ? (e - peak) / peak * 100 : 0;
+    }
+    plot("drawdown %", dd, n, 8, 0, "peak", true);
+    free(dd);
+
+    trade_sum *t = sum_trades(acc);
+    histogram(acc, t);
+    free(t);
+}
+
+void meter(double frac, const char *col){
+    enum { CELLS = 20 };
+    if(frac < 0) frac = 0;
+    if(frac > 1) frac = 1;
+    int full = (int)(frac * CELLS + 0.5);
+    printf("%s", col);
+    for(int i = 0; i < CELLS; i++) fputs(i < full ? "█" : "░", stdout);
+    printf("%s", color.off);
+}
+
+void plot(const char *title, const double *v, int n, int height, double base, const char *base_label, bool fill){
+    enum { WIDTH = 160 };
+
+    // 1. min / max
+    double top = v[0];
+    double bottom = v[0];
+    for(int i = 1; i < n; i++){
+        if(v[i] > top) top = v[i];
+        if(v[i] < bottom) bottom = v[i];
+    }
+    double span = top - bottom;
+    if(fill && span <= 0) return;
+
+    // 2. avg / worst (when filled) in bucket -> row
+    int width = n < WIDTH ? n : WIDTH;
+    int col[WIDTH];
+    for(int x = 0; x < width; x++){
+        int from = (long)x * n / width;
+        int to   = (long)(x + 1) * n / width;
+
+        double tot = 0, low = v[from];
+        for(int i = from; i < to; i++){
+            tot += v[i];
+            if(v[i] < low) low = v[i];
+        }
+        double y = fill ? low : tot / (to - from);
+
+        col[x] = span > 0 ? (int)((y - bottom) / span * (height - 1) + 0.5)
+                          : height / 2;
+    }
+
+    // base row
+    int row_base = -1;
+    if(span > 0 && base >= bottom && base <= top)
+        row_base = (int)((base - bottom) / span * (height - 1) + 0.5);
+
+    // 3. draw
+    printf("\n%s%s%s (%d bars)\n", color.bold, title, color.off, n);
+    for(int row = height - 1; row >= 0; row--){
+        if(row == height - 1)  printf("%12.2f |", top);
+        else if(row == 0)      printf("%12.2f |", bottom);
+        else                   printf("%12s |", "");
+
+        if(fill) printf("%s", color.red);
+        for(int x = 0; x < width; x++){
+            bool on = fill ? row >= col[x] && row <= row_base : col[x] == row;
+            if(on)                 fputs(fill ? "█" : "*", stdout);
+            else if(row == row_base) putchar('-');
+            else                   putchar(' ');
+        }
+        printf("%s\n", color.off);
+    }
+    printf("%12s +", "");
+    for(int x = 0; x < width; x++) putchar('-');
+    printf("\n%14s(- = %s %.2f)\n", "", base_label, base);
+}
+
+void histogram(struct account *acc, trade_sum *t){
+    enum { BUCKETS = 15, WIDTH = 50 };
+    int n = acc->closed.len;
+    if(n == 0) return;
+
+    double *p = malloc(sizeof(double) * n);
+    for(int i = 0; i < n; i++) p[i] = t[acc->closed.items[i].id].pnl;
+    qsort(p, n, sizeof(double), by_value);
+
+    // 1st..99th percentile
+    double lo = p[n / 100], hi = p[n - 1 - n / 100];
+    if(lo > 0) lo = 0;
+    if(hi < 0) hi = 0;
+    if(hi <= lo){ free(p); return; }
+
+    // 0 on a bucket edge (dont mix wins and losses)
+    double w = (hi - lo) / BUCKETS;
+    lo = -ceil(-lo / w - 1e-9) * w;
+
+    int count[BUCKETS] = {0}, most = 0;
+    for(int i = 0; i < n; i++){
+        int b = (int)floor((p[i] - lo) / w);
+        if(b < 0) b = 0;
+        if(b >= BUCKETS) b = BUCKETS - 1;
+        if(++count[b] > most) most = count[b];
+    }
+    free(p);
+
+    printf("\n%strade pnl%s (%d trades, outer rows include the outliers)\n", color.bold, color.off, n);
+    for(int b = BUCKETS - 1; b >= 0; b--){
+        double from = lo + b * w, to = from + w;
+        const char *c = to <= 1e-9 ? color.red : color.green;
+        int len = count[b] ? (int)((double)count[b] * WIDTH / most + 0.5) : 0;
+        if(count[b] && len == 0) len = 1;
+
+        printf("%12.2f .. %-12.2f |%s", from, to, c);
+        for(int i = 0; i < len; i++) fputs("█", stdout);
+        printf("%s %d\n", color.off, count[b]);
+    }
+    printf("\n");
+}
+
+int find_stat(const char *name){
+    for(int i = 0; i < stat_count; i++) if(strcmp(stat_fields[i].name, name) == 0) return i;
+    return -1;
+}
+
+double stat(struct results *r, int i){
+    return *(double *)((char *)r + stat_fields[i].offset);
+}
+
+// json has no inf/nan
+void write_number(FILE *f, double x){
+    if(isfinite(x)) fprintf(f, "%.10g", x);
+    else fprintf(f, "null");
+}
+
+int write_results(const char *path, struct results *r, struct account *acc){
+    FILE *f = fopen(path, "w");
+    if(!f){ perror(path); return 1; }
+
+    trade_sum *t = sum_trades(acc);
+    if(ends_with(path, ".csv")) write_csv(f, acc, t);
+    else write_json(f, r, acc, t);
+    free(t);
+
+    fclose(f);
+    printf("wrote %s\n", path);
+    return 0;
+}
+
+void write_json(FILE *f, struct results *r, struct account *acc, trade_sum *t){
+    fprintf(f, "{\n  \"stats\": {");
+    for(int i = 0; i < stat_count; i++){
+        fprintf(f, "%s\n    \"%s\": ", i ? "," : "", stat_fields[i].name);
+        write_number(f, stat(r, i));
+    }
+
+    fprintf(f, "\n  },\n  \"trades\": [");
+    for(int i = 0; i < acc->closed.len; i++){
+        position *p = &acc->closed.items[i];
+        trade_sum *s = &t[p->id];
+        fprintf(f, "%s\n    {\"id\": %lu, \"side\": \"%s\", \"opened_at\": %lu, \"closed_at\": %lu, \"qty\": ",
+                i ? "," : "", p->id, p->side == SIDE_LONG ? "long" : "short", p->opened_at, p->closed_at);
+        write_number(f, p->total_qty);
+        fprintf(f, ", \"entry\": ");
+        write_number(f, p->price);
+        fprintf(f, ", \"exit\": ");
+        write_number(f, s->exit_qty ? s->exit_value / s->exit_qty : p->price);
+        fprintf(f, ", \"pnl\": ");
+        write_number(f, s->pnl);
+        fprintf(f, "}");
+    }
+
+    fprintf(f, "\n  ],\n  \"equity\": [");
+    for(int i = 0; i < acc->equity_history_length; i++){
+        if(i) fputc(',', f);
+        write_number(f, acc->equity_history[i]);
+    }
+    fprintf(f, "]\n}\n");
+}
+
+void write_csv(FILE *f, struct account *acc, trade_sum *t){
+    fprintf(f, "id,side,opened_at,closed_at,qty,entry,exit,pnl\n");
+    for(int i = 0; i < acc->closed.len; i++){
+        position *p = &acc->closed.items[i];
+        trade_sum *s = &t[p->id];
+        fprintf(f, "%lu,%s,%lu,%lu,%.10g,%.10g,%.10g,%.10g\n",
+                p->id, p->side == SIDE_LONG ? "long" : "short", p->opened_at, p->closed_at,
+                p->total_qty, p->price, s->exit_qty ? s->exit_value / s->exit_qty : p->price, s->pnl);
+    }
+}
+
+int by_value(const void *a, const void *b){
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+bool ends_with(const char *s, const char *ext){
+    size_t n = strlen(s), e = strlen(ext);
+    return n >= e && strcmp(s + n - e, ext) == 0;
+}

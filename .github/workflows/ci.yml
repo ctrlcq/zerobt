@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # arch for a new gcc (#embed needs 15+) + luajit
+    container: archlinux:latest
+    steps:
+      - name: deps
+        run: pacman -Syu --noconfirm --needed base-devel cmake git luajit python curl unzip
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: build
+        run: make zbt
+
+      - name: engine tests
+        run: make test
+
+      - name: examples agree on real data
+        run: |
+          mkdir -p ci && cd ci
+          f=BTCUSDT-1m-2024-12.zip
+          curl -fsSL -o $f https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1m/$f
+          unzip -q $f
+          python3 ../bench/to_bin.py . month.bin 100000
+          cd ..
+          for s in examples/ma_cross.c examples/ma_cross.cpp examples/ma_cross.lua examples/ma_cross.js; do
+            ./zbt ci/month.bin $s | grep -E "final equity|total fills" >> ci/results
+            echo "$s: $(tail -2 ci/results | tr '\n' ' ')"
+          done
+          [ $(sort -u ci/results | wc -l) -eq 2 ] || { echo "examples disagree"; cat ci/results; exit 1; }

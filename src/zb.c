@@ -1,0 +1,209 @@
+#include "zb.h"
+#include "api.h"
+#include "ta.h"
+#include "trading_types.h"
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdbool.h>
+#include <math.h>
+
+
+_Thread_local struct zb {
+    struct data *data;
+    struct account *account;
+    const char *error;
+    double *param_values;
+    bool quiet;
+} zb;
+
+// filled by the first run and read only after that
+struct sweep sweep;
+
+bool is_column(const double *series);
+int find_param(const char *name);
+void attach_brackets(uint64_t id, uint8_t side, double sl, double sl_qty, double tp, double tp_qty);
+
+void zb_init(struct data *d, struct account *a){
+    zb.data = d;
+    zb.account = a;
+    zb.error = NULL;
+
+    a->me = matching_engine_init(a);
+    a->equity_history = malloc(sizeof(double) * d->length);
+    a->equity_history_length = 0;
+}
+
+void zb_set_data(struct data *d){
+    zb.data = d;
+}
+
+struct data *zb_data(void){
+    return zb.data;
+}
+
+void zb_step(uint32_t i){
+    struct account *a = zb.account;
+    seek(a, (uint64_t)zb.data->t[i], zb.data, i);
+    a->calculate_equity(a);
+    a->equity_history[i] = a->equity;
+    a->equity_history_length++;
+    if(a->open.len) a->bars_in_market++;
+    api_bar = i;
+}
+
+uint32_t zb_bars(void){
+    return zb.data->length;
+}
+
+const double *zb_series(int col){
+    struct data *d = zb.data;
+    switch(col){
+        case ZB_TIME:   return d->t;
+        case ZB_OPEN:   return d->o;
+        case ZB_HIGH:   return d->h;
+        case ZB_LOW:    return d->l;
+        case ZB_CLOSE:  return d->c;
+        case ZB_VOLUME: return d->v;
+    }
+    return NULL;
+}
+
+// returns  and clears last error (null = none)
+const char *zb_error(void){
+    const char *e = zb.error;
+    zb.error = NULL;
+    return e;
+}
+
+double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3){
+    // cached -> skip checks
+    double params[4] = {p0, p1, p2, p3};
+    double v;
+    if(ta_find(indicator, series, params, &v)) return v;
+
+    if(indicator < 0 || indicator >= ta_count()){
+        zb.error = "unknown indicator";
+        return NAN;
+    }
+
+    // only data cols for now
+    if(!is_column(series)){
+        zb.error = "series must be a data column like close";
+        return NAN;
+    }
+
+    const char *err = NULL;
+    v = ta_value(indicator, series, zb.data->length, params, &err);
+    if(err) zb.error = err;
+    return v;
+}
+
+int zb_ta_count(void){
+    return ta_count();
+}
+
+const char *zb_ta_name(int i){
+    return ta_name(i);
+}
+
+double zb_param(const char *name, double def, double min, double max, double step){
+    int i = find_param(name);
+    if(zb.param_values) return i >= 0 ? zb.param_values[i] : def;
+
+    if(i < 0 && sweep.count < MAX_SWEEP_PARAMS){
+        struct param *p = &sweep.params[sweep.count++];
+        snprintf(p->name, sizeof(p->name), "%s", name);
+        p->def = def;
+        p->min = min;
+        p->max = max < min ? min : max;
+        p->step = step > 0 ? step : 1;
+    }
+    return def;
+}
+
+void zb_set_params(double *values){
+    zb.param_values = values;
+}
+
+void zb_set_quiet(bool quiet){
+    zb.quiet = quiet;
+}
+
+bool zb_quiet(void){
+    return zb.quiet;
+}
+
+int find_param(const char *name){
+    for(int i = 0; i < sweep.count; i++){
+        if(strcmp(sweep.params[i].name, name) == 0) return i;
+    }
+    return -1;
+}
+
+int zb_position_count(void){
+    return zb.account->open.len;
+}
+
+double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_qty){
+    uint64_t id = zb.account->buy_market(zb.account, qty);
+    attach_brackets(id, SIDE_SHORT, sl, sl_qty, tp, tp_qty);
+    return (double)id;
+}
+
+double zb_sell_market(double qty, double sl, double sl_qty, double tp, double tp_qty){
+    uint64_t id = zb.account->sell_market(zb.account, qty);
+    attach_brackets(id, SIDE_LONG, sl, sl_qty, tp, tp_qty);
+    return (double)id;
+}
+
+double zb_buy_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty){
+    uint64_t id = zb.account->buy_limit(zb.account, price, qty);
+    attach_brackets(id, SIDE_SHORT, sl, sl_qty, tp, tp_qty);
+    return (double)id;
+}
+
+double zb_sell_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty){
+    uint64_t id = zb.account->sell_limit(zb.account, price, qty);
+    attach_brackets(id, SIDE_LONG, sl, sl_qty, tp, tp_qty);
+    return (double)id;
+}
+
+void attach_brackets(uint64_t id, uint8_t side, double sl, double sl_qty, double tp, double tp_qty){
+    struct account *a = zb.account;
+    uint64_t sl_id = 0;
+    if(!isnan(sl)) sl_id = a->attach_sl(a, id, 0, sl, isnan(sl_qty) ? -1 : sl_qty, side);
+    if(!isnan(tp)) a->attach_tp(a, id, sl_id, tp, isnan(tp_qty) ? -1 : tp_qty, side);
+}
+
+zb_pos zb_position(int i){
+    if(i < 0 || i >= zb.account->open.len) return (zb_pos){0};
+
+    position *p = &zb.account->open.items[i];
+    return (zb_pos){
+        .id = p->id,
+        .order_id = p->order_id,
+        .price = p->price,
+        .qty = p->remaining_qty,
+        .unrealized = p->unrealized,
+        .opened_at = p->opened_at,
+        .side = p->side,
+    };
+}
+
+void zb_close(double id){
+    zb.account->close_position(zb.account, (uint64_t)id);
+}
+
+void zb_flatten(void){
+    struct account *a = zb.account;
+    // backwards for swap removes
+    for(int i = a->open.len - 1; i >= 0; i--)
+        a->close_position(a, a->open.items[i].id);
+}
+
+bool is_column(const double *series){
+    struct data *d = zb.data;
+    return series == d->t || series == d->o || series == d->h
+        || series == d->l || series == d->c || series == d->v;
+}

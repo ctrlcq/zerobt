@@ -1,0 +1,114 @@
+#include "broker.h"
+#include "backtest.h"
+#include "data.h"
+#include "results.h"
+#include "sweep.h"
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdbool.h>
+#include <math.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+
+uint64_t get_microseconds(void){
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+
+    return (uint64_t)ts.tv_sec * 1000000ULL
+         + ts.tv_nsec / 1000;
+}
+
+int main(int argc, char* argv[]){
+    uint64_t start = get_microseconds();
+
+    char *data_path = NULL;
+    const char *path = "strategy.js";
+    const char *config_path = NULL;
+    const char *out_path = NULL;
+    const char *sort = "equity";
+    bool sweeping = false;
+    double start_balance = NAN, slippage = NAN, fee = NAN;
+    int threads = sysconf(_SC_NPROCESSORS_ONLN);
+    int positional = 0;
+    for(int i = 1; i < argc; i++){
+        if(strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0){
+            printf("zbt %s\n", ZB_VERSION);
+            return 0;
+        }else if(strcmp(argv[i], "--config") == 0 && i + 1 < argc){
+            config_path = argv[++i];
+        }else if(strcmp(argv[i], "--balance") == 0 && i + 1 < argc){
+            start_balance = atof(argv[++i]);
+        }else if(strcmp(argv[i], "--slip") == 0 && i + 1 < argc){
+            slippage = atof(argv[++i]);
+        }else if(strcmp(argv[i], "--fee") == 0 && i + 1 < argc){
+            fee = atof(argv[++i]);
+        }else if(strcmp(argv[i], "--out") == 0 && i + 1 < argc){
+            out_path = argv[++i];
+        }else if(strcmp(argv[i], "--sort") == 0 && i + 1 < argc){
+            sort = argv[++i];
+        }else if(strcmp(argv[i], "--sweep") == 0){
+            sweeping = true;
+        }else if(strcmp(argv[i], "--threads") == 0 && i + 1 < argc){
+            threads = atoi(argv[++i]);
+        }else if(positional == 0){
+            data_path = argv[i];
+            positional++;
+        }else{
+            path = argv[i];
+            positional++;
+        }
+    }
+    if(!data_path){
+        fprintf(stderr, "usage: %s data.json|data.bin [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        return 1;
+    }
+
+    // flags override the config file
+    struct config config = default_config();
+    if(config_path && read_config(config_path, &config)) return 1;
+    if(!isnan(start_balance)) config.balance = start_balance;
+    if(!isnan(slippage)) config.symbol.slippage = slippage;
+    if(!isnan(fee)) config.symbol.maker = config.symbol.taker = fee;
+
+    struct data d;
+    struct account account = init_account(&config);
+
+    // 1. parse
+    if(read_data(data_path, &d)) return 1;
+    uint64_t read = get_microseconds();
+    printf("read in %zums (%zuus) \n", (read-start)/1000, read-start);
+
+    if(sweeping){
+        int err = run_sweep(&d, path, &config, threads, sort, out_path);
+        uint64_t end = get_microseconds();
+        printf("\nswept in %zums (%zuus) \n", (end-read)/1000, end-read);
+        free_data(&d);
+        destroy_account(&account);
+        return err;
+    }
+
+    // 2. backtest, frontend picked by strategy extension
+    run_strategy(&d, &account, path);
+
+    // 3. export
+    uint64_t end = get_microseconds();
+    printf("backtested in %zums (%zuus) \n", (end-read)/1000, end-read);
+    printf("total done in %zums (%zuus) \n", (end-start)/1000, end-start);
+
+    printf("start balance: %f \n", account.start_balance);
+    printf("final balance: %f \n", account.balance);
+    printf("final equity: %f \n", account.equity);
+    printf("total fills: %d \n", account.fills.len);
+
+    struct results r = calculate_results(&account, &d);
+    print_results(&r, &account);
+    int err = out_path ? write_results(out_path, &r, &account) : 0;
+
+    // 4. free & return
+    free_data(&d);
+    destroy_account(&account);
+    return err;
+}

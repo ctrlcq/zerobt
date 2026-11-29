@@ -1,0 +1,8 @@
+-Isrc
+-Ivendor
+-Ivendor/cjson
+-Wall
+-Wextra
+-Wno-unused-parameter
+-Wno-c23-extensions
+-DZB_VERSION="dev"

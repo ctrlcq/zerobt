@@ -1,0 +1,116 @@
+local ffi = require("ffi")
+ffi.cdef[[
+void zb_step(uint32_t i);
+uint32_t zb_bars(void);
+const double *zb_series(int col);
+const char *zb_error(void);
+double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3);
+int zb_ta_count(void);
+const char *zb_ta_name(int i);
+typedef struct {
+    double id, order_id;
+    double price, qty, unrealized;
+    double opened_at;
+    int side;
+} zb_pos;
+int zb_position_count(void);
+zb_pos zb_position(int i);
+double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
+double zb_sell_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
+double zb_buy_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
+double zb_sell_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
+void zb_close(double id);
+void zb_flatten(void);
+double zb_param(const char *name, double def, double min, double max, double step);
+bool zb_quiet(void);
+]]
+local C = ffi.C
+local nan = 0/0
+
+-- bars (why is lua 1 indexed...)
+bars   = C.zb_bars()
+time   = C.zb_series(0)
+open   = C.zb_series(1)
+high   = C.zb_series(2)
+low    = C.zb_series(3)
+close  = C.zb_series(4)
+volume = C.zb_series(5)
+
+-- sl/tp can be a price or { price = , qty = }
+local function bracket(v)
+    if v == nil then return nan, nan end
+    if type(v) == "table" then return v.price, v.qty or nan end
+    return v, nan
+end
+
+local function brackets(o)
+    if o == nil then return nan, nan, nan, nan end
+    local sl, sl_qty = bracket(o.sl)
+    local tp, tp_qty = bracket(o.tp)
+    return sl, sl_qty, tp, tp_qty
+end
+
+broker = {}
+function broker.buyMarket(qty, o) return C.zb_buy_market(qty, brackets(o)) end
+function broker.sellMarket(qty, o) return C.zb_sell_market(qty, brackets(o)) end
+function broker.buyLimit(price, qty, o) return C.zb_buy_limit(price, qty, brackets(o)) end
+function broker.sellLimit(price, qty, o) return C.zb_sell_limit(price, qty, brackets(o)) end
+function broker.positionCount() return C.zb_position_count() end
+
+-- 1 indexed (:c)
+function broker.openPositions()
+    local t = {}
+    for i = 0, C.zb_position_count() - 1 do t[i + 1] = C.zb_position(i) end
+    return t
+end
+function broker.close(id) C.zb_close(id) end
+function broker.flatten() C.zb_flatten() end
+
+-- one global per indicator
+for i = 0, C.zb_ta_count() - 1 do
+    local id, name = i, ffi.string(C.zb_ta_name(i))
+    _G[name] = function(s, a, b, c, d)
+        local v = C.zb_ta(id, s, a or 0, b or 0, c or 0, d or 0)
+        if v ~= v then
+            local e = C.zb_error()
+            if e ~= nil then error(name .. ": " .. ffi.string(e), 2) end
+        end
+        return v
+    end
+end
+
+function param(name, def, min, max, step)
+    return C.zb_param(name, def, min or def, max or def, step or 1)
+end
+
+local function logger(style)
+    return function(...)
+        if C.zb_quiet() then return end
+        local t = {...}
+        for i = 1, select("#", ...) do t[i] = tostring(t[i]) end
+        io.stderr:write("\27[" .. style .. "m" .. table.concat(t, " ") .. "\27[0m\n")
+    end
+end
+console = { log = logger("0"), debug = logger("90"), warn = logger("3;33"), error = logger("1;31") }
+
+-- load compiles the strategy and returns a fn that does 1 backtest
+-- keep bar loop in lua so jit can compile all of it (and stay compield between runs)
+return function(path)
+    local chunk, err = loadfile(path)
+    if not chunk then error(err, 0) end
+
+    return function()
+        init, update = nil, nil
+        chunk()
+
+        if init then init() end
+        local update = update
+        if type(update) ~= "function" then error(path .. " has no update() function", 0) end
+
+        local step = C.zb_step
+        for i = 0, bars - 1 do
+            step(i)
+            update(i)
+        end
+    end
+end

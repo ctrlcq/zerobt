@@ -1,0 +1,13 @@
+py/
+zbt
+zbt-debug
+tests/engine_test
+*.bin
+*.so
+*.tape
+/strategy.js
+/strategy.lua
+/data.json
+bench/data/
+ci/
+notes/

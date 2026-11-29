@@ -484,8 +484,10 @@ void maintenance_liquidates(void){
     check("maintenance: still open at 94", open_at_94, 1);
     check("maintenance: closed", a.closed.len, 1);
     check("maintenance: reason", a.closed.len ? a.closed.items[0].close_reason : 0, CLOSE_REASON_LIQUIDATED);
-    check("maintenance: closed at next open", a.fills.len > 1 ? a.fills.items[1].price : 0, 93);
-    check("maintenance: balance", a.balance, 1000 - 7 * 90);
+
+    double liq = 8000 / 85.5;
+    check("maintenance: closed at liq price", a.fills.len > 1 ? a.fills.items[1].price : 0, liq);
+    check("maintenance: balance", a.balance, 1000 + 90 * (liq - 100));
     destroy_account(&a);
 }
 

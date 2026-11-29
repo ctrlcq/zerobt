@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #define PUSH(list, val) do {                                              \
     if ((list).len == (list).cap) {                                       \
@@ -30,6 +31,7 @@ void check_stop_fills(double open, double low, double high);
 void check_brackets(double open, double low, double high);
 double update_unrealized(void);
 double maintenance(double qty);
+void check_liquidation(double open, double low, double high);
 double position_qty(uint64_t id);
 bool can_fill(order *o);
 bool limit_hit(order *o, double ref, double low, double high, double *price);
@@ -58,6 +60,8 @@ _Thread_local struct state {
     uint8_t mode;
     double slip;
     double maker, taker;
+    double liq;
+    bool liq_dirty;
 
     struct account *account;
 } state;
@@ -71,6 +75,8 @@ struct matching_engine matching_engine_init(struct account *account){
     state.slip = account->symbol.slippage;
     state.maker = account->symbol.maker;
     state.taker = account->symbol.taker;
+    state.liq = 0;
+    state.liq_dirty = false;
 
     return (struct matching_engine){
         .buy_market = buy_market,
@@ -100,6 +106,7 @@ void seek_ohlc(struct account *a, uint64_t time, struct data *data, int idx){
     check_limit_fills(open, low, high);
     check_stop_fills(open, low, high);
     check_brackets(open, low, high);
+    if(a->symbol.market != MARKET_NONE) check_liquidation(open, low, high);
 
     state.price = data->c[idx];
     double open_qty = update_unrealized();
@@ -115,6 +122,41 @@ void seek_ohlc(struct account *a, uint64_t time, struct data *data, int idx){
             position *pos = &state.account->open.items[i];
             request_close(state.account, pos->id, CLOSE_REASON_LIQUIDATED);
         }
+    }
+}
+
+// 1 symbol so all positions share the same liquidation price (todo symbol-aware)
+void check_liquidation(double open, double low, double high){
+    struct account *a = state.account;
+    struct symbol_config *s = &a->symbol;
+    if(state.liq_dirty){
+        state.liq_dirty = false;
+        double k = a->balance, net = 0, gross = 0;
+        for(int i = 0; i < a->open.len; i++){
+            position *p = &a->open.items[i];
+            int dir = p->side == SIDE_LONG ? 1 : -1;
+            k -= dir * p->remaining_qty * p->price;
+            net += dir * p->remaining_qty;
+            gross += p->remaining_qty;
+        }
+
+        double liq = s->maintenance_margin ? (gross * s->maintenance_margin - k) / net
+                                           : k / (gross * s->multiplier * s->maintenance / 100 - net);
+        state.liq = net == 0 || !isfinite(liq) || liq <= 0 ? 0 : net > 0 ? liq : -liq;
+    }
+    if(state.liq == 0) return;
+
+    bool is_long = state.liq > 0;
+    double liq = fabs(state.liq);
+    if(is_long ? low > liq : high < liq) return;
+
+    // gapped past it = use the open
+    double price = is_long ? fmin(open, liq) : fmax(open, liq);
+    for(int i = 0; i < a->active.len; i++) a->active.items[i].status = ORDER_STATUS_CANCELED;
+    while(a->open.len){
+        request_close(a, a->open.items[0].id, CLOSE_REASON_LIQUIDATED);
+        order *o = &a->active.items[a->active.len - 1];
+        exec_fill(o, o->qty, price);
     }
 }
 
@@ -307,6 +349,7 @@ void exec_fill(order *o, double qty, double price){
 
     double rate = o->type == TYPE_LIMIT ? state.maker : state.taker;
     state.account->balance -= price * (t.qty + t.flip_qty) * rate / 100;
+    state.liq_dirty = true;
 
     fill fill = {
         .order_id = o->id,

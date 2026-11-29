@@ -184,6 +184,38 @@ Account and per-symbol market settings, reusable across runs (one file per marke
 > [!IMPORTANT]
 > Unknown keys are an error. A typo like `"taker_fee"` would otherwise silently mean 0 fees.
 
+### Margin
+
+Optional, per symbol. Without `market` there's no margin model, so any size is allowed, and everything only gets closed (at the next open) once equity hits 0.
+
+```json
+"BTCUSDT": { "market": "perp", "leverage": 20, "maintenance": 0.5 },
+"AAPL":    { "market": "stock" },
+"ES":      { "market": "future", "multiplier": 50, "initial_margin": 12000, "maintenance_margin": 11000 }
+```
+
+`market` picks the config defaults and any key below overrides them:
+
+| `market` | initial | maintenance | short |
+|---|---|---|---|
+| `spot` | 100% | 0 | no |
+| `perp` | 10% (10x) | 0.4% | yes |
+| `stock` | 50% | 25% | yes |
+| `forex` | 3.33% (30:1) | 1.67% | yes |
+| `future` | `initial_margin` (required) | `maintenance_margin` (defaults to initial) | yes |
+
+| Key | Meaning |
+|---|---|
+| `leverage` | sets `initial` to `100 / leverage` |
+| `initial` / `maintenance` | margin in % of notional (`qty * price * multiplier`) |
+| `initial_margin` / `maintenance_margin` | fixed margin per contract, used instead of the % ones |
+| `multiplier` | contract size / point value (default 1, only used for margin for now) |
+| `shortable` | `true` / `false` |
+
+- **Orders:** an entry is rejected (returns id 0 with no sl/tp attached) when free margin can't cover its margin + taker fee. Free margin = equity − margin on open positions − margin on pending entries. Reducing a position is always allowed however, and shorts are rejected when not shortable
+- **Liquidation:** when the bar's low (long) / high (short) reaches the price where equity = maintenance margin, everything closes at that price (or at the open if it gapped past it). Pending orders get canceled
+- Cross margin only for now.
+
 ## Data format
 
 **JSON:** `{ "candles": [[time, open, high, low, close, volume], ...] }`
@@ -368,6 +400,7 @@ Every `param()` call defines a dimension; every combination gets run.
 - **Hedging mode:** every order opens its own position (currently only switchable in code: `state.mode` in `matching_engine_init`)
 - **Order types:** market, limit, stop (stop-limit todo), plus SL/TP brackets on entries
 - **Partial fills:** `bar_fill_power` = max qty fillable per bar (default 999)
+- **Margin + liquidation** per market type (see [Margin](#margin))
 - Reduce-only support in the engine
 - Position ids are separate from order ids
 - Fills record order id, position id, price, qty, side, realized PnL, fee
@@ -465,7 +498,7 @@ JS time is mostly the QuickJS interpreter at this point; C time is mostly the en
 
 ## Correctness & tests
 
-- **`make test`** → `tests/engine_test.c`: synthetic bars for gap through stop, SL vs TP in the same bar, limit fills, flatten at next open, whole-position SL, shorts, limit entry TP, maker/taker fees, netting adds, flips, oversized reduce-only
+- **`make test`** → `tests/engine_test.c`: synthetic bars for gap through stop, SL vs TP in the same bar, limit fills, flatten at next open, whole-position SL, shorts, limit entry TP, maker/taker fees, netting adds, flips, oversized reduce-only, spot cash/no shorts, perp leverage, pending orders reserving margin, futures fixed margin, liquidation price
 - **CI** ([`ci.yml`](.github/workflows/ci.yml)): clean Arch container (gcc 16), builds QuickJS + zbt, runs `make test`, then runs all 4 examples on a month of real Binance data and fails if they don't agree on equity + fills
 - **`python tests/check_ma_cross.py data.bin`** → independent recompute of the SMA cross strategy (no engine code); must match exactly (8481.46 balance / 5193 fills)
 - **Sanitizers:** `make debug` runs are ASan/UBSan clean (single runs + sweeps, all languages). TSan is clean for JS; for Lua it flags a race inside libgcc_s (LuaJIT registering unwind info for JIT code), almost certainly a false positive
@@ -478,11 +511,12 @@ JS time is mostly the QuickJS interpreter at this point; C time is mostly the en
 - Sweeps keep every result in memory (~150 bytes each, so 10M combos ≈ 1.5 GB); 10M combination cap
 - Lua/C indicators only work on the data columns, not your own arrays
 - Linux only for now (`dlopen`, `/tmp`, `pkg-config`)
+- Margin: checked when an order is placed and not when it fills. No isolated margin, funding, borrow fees or tiered maintenance yet. `multiplier` isn't applied to pnl/fees yet
 
 ## Roadmap
 
 - [ ] Sweeps: keep only the top N while running (constant memory), train/test split, random search for huge grids
-- [ ] More order types (stop-limit, TIF), spread, tick/lot size, min notional, leverage, funding
+- [ ] More order types (stop-limit, TIF), spread, tick/lot size, min notional, funding, isolated margin
 - [ ] Stats: Sortino, Calmar, max drawdown duration, avg bars held, monthly returns table
 - [ ] More indicators (RSI; MACD/Bollinger need multi-output support in `ta.c`)
 - [ ] Engine perf (indicator handles instead of lookups, then `find_line` / `seek_ohlc`, etc.)

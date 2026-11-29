@@ -17,7 +17,7 @@
 - Market orders fill at the open of the next bar
 - Limits/stops trigger by direction. On a gap they fill at the open (limits get the better price, stops the worse one)
 - SL/TP get their own pass after entries. SL is checked first, and if both are hit in one bar the SL is assumed (pessimistic)
-- Entry filled mid-bar (limit/stop) → its TP waits a bar, its SL can still hit that bar (pessimistic)
+- Entry filled mid-bar (limit/stop) -> its TP waits a bar, its SL can still hit that bar (pessimistic)
 - SL/TP/close orders only ever close their own position; the other bracket gets cancelled (OCO)
 
 ## Results
@@ -63,8 +63,9 @@ Verified against an independent Python recompute from the exported JSON (`max_dd
 `equity` `balance` `profit` `return_pct` `max_dd` `max_dd_pct` `sharpe` `bar_seconds` `exposure_pct` `fills` `fees` `trades` `wins` `win_rate` `avg_win` `avg_loss` `profit_factor` `best` `worst` `open_positions` `unrealized`
 
 **Export:**
-- `--out run.json` → `stats`, `trades` (id, side, opened/closed at, qty, entry, exit, pnl) and `equity` per bar. `inf`/`nan` become `null`
-- `--out trades.csv` → just the trade list
+- `--out run.json` -> `stats`, `trades` (id, side, opened/closed at, qty, entry, exit, pnl, reason) and `equity` per bar. `inf`/`nan` become `null`
+- `--out trades.csv` -> just the trade list
+- `reason` is how the trade closed: `order`, `market`, `manual`, `stop_loss`, `take_profit` or `liquidated`. The results also show a `liquidated` line when it happened
 
 ## Data format
 

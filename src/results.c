@@ -18,6 +18,8 @@ const struct stat_field stat_fields[] = {
 };
 const int stat_count = sizeof(stat_fields) / sizeof(stat_fields[0]);
 
+const char *reason_names[] = { "", "order", "market", "manual", "stop_loss", "take_profit", "liquidated" };
+
 typedef struct { double pnl, exit_qty, exit_value; uint8_t side; } trade_sum;
 
 trade_sum *sum_trades(struct account *acc);
@@ -145,8 +147,23 @@ void print_results(struct results *r, struct account *acc){
         printf("  %-14s %12.2f   %s%.0f still open (unrealized), not in trade stats%s\n",
                "open", r->unrealized, color.dim, r->open_positions, color.off);
 
+    trade_sum *t = sum_trades(acc);
+    int liq = 0;
+    position *first = NULL;
+    for(int i = 0; i < acc->closed.len; i++){
+        position *p = &acc->closed.items[i];
+        if(p->close_reason != CLOSE_REASON_LIQUIDATED) continue;
+        if(!first) first = p;
+        liq++;
+    }
+    if(first){
+        trade_sum *s = &t[first->id];
+        printf("  %s%-14s %12d   first at %.2f, t %lu%s\n", color.red, "liquidated", liq,
+               s->exit_qty ? s->exit_value / s->exit_qty : first->price, first->closed_at, color.off);
+    }
+
     int n = acc->equity_history_length;
-    if(n <= 0 || !acc->equity_history) return;
+    if(n <= 0 || !acc->equity_history){ free(t); return; }
     plot("equity", acc->equity_history, n, 15, acc->start_balance, "start balance", false);
 
     // drawdown in %
@@ -160,7 +177,6 @@ void print_results(struct results *r, struct account *acc){
     plot("drawdown %", dd, n, 8, 0, "peak", true);
     free(dd);
 
-    trade_sum *t = sum_trades(acc);
     histogram(acc, t);
     free(t);
 }
@@ -334,7 +350,7 @@ void write_json(FILE *f, struct results *r, struct account *acc, trade_sum *t){
         write_number(f, s->exit_qty ? s->exit_value / s->exit_qty : p->price);
         fprintf(f, ", \"pnl\": ");
         write_number(f, s->pnl);
-        fprintf(f, "}");
+        fprintf(f, ", \"reason\": \"%s\"}", reason_names[p->close_reason]);
     }
 
     fprintf(f, "\n  ],\n  \"equity\": [");
@@ -346,13 +362,14 @@ void write_json(FILE *f, struct results *r, struct account *acc, trade_sum *t){
 }
 
 void write_csv(FILE *f, struct account *acc, trade_sum *t){
-    fprintf(f, "id,side,opened_at,closed_at,qty,entry,exit,pnl\n");
+    fprintf(f, "id,side,opened_at,closed_at,qty,entry,exit,pnl,reason\n");
     for(int i = 0; i < acc->closed.len; i++){
         position *p = &acc->closed.items[i];
         trade_sum *s = &t[p->id];
-        fprintf(f, "%lu,%s,%lu,%lu,%.10g,%.10g,%.10g,%.10g\n",
+        fprintf(f, "%lu,%s,%lu,%lu,%.10g,%.10g,%.10g,%.10g,%s\n",
                 p->id, p->side == SIDE_LONG ? "long" : "short", p->opened_at, p->closed_at,
-                p->total_qty, p->price, s->exit_qty ? s->exit_value / s->exit_qty : p->price, s->pnl);
+                p->total_qty, p->price, s->exit_qty ? s->exit_value / s->exit_qty : p->price, s->pnl,
+                reason_names[p->close_reason]);
     }
 }
 

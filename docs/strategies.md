@@ -1,0 +1,154 @@
+# Strategies
+
+[← back to the README](../README.md)
+
+## Writing a strategy
+
+The same strategy in every language: SMA cross with a stop loss, `len` is sweepable.
+
+<details open>
+<summary><b>JavaScript</b></summary>
+
+```js
+const len = param("len", 20, 5, 100, 5);   // name, default, min, max, step
+
+let lastMa = NaN;
+function update(i) {                       // runs after bar i closes
+    const ma = sma(close, len);
+    if (isNaN(ma)) return;                 // indicators are NaN until they have enough bars
+    if (isNaN(lastMa)) { lastMa = ma; return; }
+
+    if (close[i] > lastMa && !broker.positionCount()) {
+        broker.buyMarket(1, { sl: { price: close[i] * 0.99, qty: 1 } });
+    } else if (close[i] < lastMa && broker.positionCount()) {
+        broker.flatten();
+    }
+    lastMa = ma;
+}
+```
+
+</details>
+
+<details>
+<summary><b>Lua</b></summary>
+
+```lua
+local len = param("len", 20, 5, 100, 5)
+
+local lastMa = 0/0
+function update(i)
+    local ma = sma(close, len)
+    if ma ~= ma then return end            -- NaN check
+    if lastMa ~= lastMa then lastMa = ma return end
+
+    if close[i] > lastMa and broker.positionCount() == 0 then
+        broker.buyMarket(1, { sl = { price = close[i] * 0.99, qty = 1 } })
+    elseif close[i] < lastMa and broker.positionCount() > 0 then
+        broker.flatten()
+    end
+    lastMa = ma
+end
+```
+
+Arrays are 0-indexed like JS (they're C pointers via FFI). Use `bars` for the number of bars (no `#close`).
+
+</details>
+
+<details>
+<summary><b>C / C++</b></summary>
+
+Full versions: [`examples/ma_cross.c`](../examples/ma_cross.c) and [`examples/ma_cross.cpp`](../examples/ma_cross.cpp).
+
+```c
+#include "zb.h"
+#include <math.h>
+
+const double *close;
+double len, last_ma;
+
+void init(void) {                   // runs at the start of EVERY run, so reset your state here
+    close   = zb_series(ZB_CLOSE);
+    len     = zb_param("len", 20, 5, 100, 5);
+    last_ma = NAN;
+}
+
+void update(uint32_t i) {
+    double ma = zb_ta(ZB_SMA, close, len, 0, 0, 0);
+    ...
+    zb_buy_market(1, close[i] * 0.99, 1, NAN, NAN);   // qty, sl, sl qty, tp, tp qty (NAN = none)
+}
+```
+
+- C++: `init` and `update` need `extern "C"` (`zb.h` already has the guards)
+- Globals keep their values between sweep runs (there's no top-level code to re-run like JS/Lua), so reset them in `init()`
+- Each sweep thread loads its own copy of the `.so`, so globals don't need to be thread safe
+- Compiled with `-Wl,-Bsymbolic` so a global called `close` doesn't clash with libc's `close()`
+
+</details>
+
+### API (JS + Lua)
+
+**Bars:** `time` `open` `high` `low` `close` `volume` (immutable)
+
+**Orders** (entries return the order id):
+
+| Call | |
+|---|---|
+| `broker.buyMarket(qty, { sl, tp })` / `broker.sellMarket(...)` | market entry |
+| `broker.buyLimit(price, qty, { sl, tp })` / `broker.sellLimit(...)` | limit entry |
+| `broker.close(id)` | close one position |
+| `broker.flatten()` | close everything |
+| `broker.positionCount()` | number of open positions |
+| `broker.openPositions()` | list of open positions (fields below) |
+
+SL/TP are optional: either a price or `{ price, qty }`. With no qty it covers the whole position, sized when it triggers (so it covers partial fills and adds too).
+
+`openPositions()` fields:
+- **JS:** array of `{ id, orderId, price, startingQty, remainingQty, side, status, type, symbol, unrealized, openedAt, updatedAt, closedAt }`
+- **Lua:** 1-indexed list of `{ id, order_id, price, qty, unrealized, opened_at, side }` (side 0 = long, 1 = short)
+- **C:** `zb_position_count()` + `zb_position(i)` → `zb_pos` (same fields as Lua)
+
+**Indicators:** `sma(series, length)`, `ema(series, length)`
+- Return the value at the current bar, so no lookahead is possible through them
+- Computed once over the whole series; every later call is a cached lookup
+- EMA is seeded with the SMA of the first `length` bars (same as TradingView)
+- Lua/C: the series has to be one of the data columns for now
+
+**Misc:**
+- `param(name, default, min, max, step)` → the default in a normal run, the combo's value in `--sweep`
+- `console.log / debug / warn / error`: colored, muted during sweeps
+- Errors include line numbers: `at update (strategy.js:4:9)` / `strategy.lua:2: sma: length must be >= 1`
+
+### Rules & gotchas
+
+> [!WARNING]
+> **Lookahead:** you *can* read `close[i+1]`, which is in the future. Only read indices `<= i`. (Indicators are safe.)
+
+- Every order placed in `update(i)` fills at the **open of bar `i+1`**, including `close()` / `flatten()`
+- Equity is marked at the **close** of each bar
+- Top-level code runs before `init()`, once per run
+- JS: the strategy is wrapped in a function internally (for speed), so don't redeclare built-in names at top level (`let close = ...` is a SyntaxError). `var` is fine
+- Sweeps reuse the runtime per thread: `let`/`const`/`local`/functions start fresh each run, but sloppy JS globals (`x = 1` without `let`) and Lua globals carry over between runs in the same thread
+
+## Sweeps
+
+Every `param()` call defines a dimension; every combination gets run.
+
+1. One quiet normal run first collects the `param()` calls and their ranges
+2. Combos = product of each param's value count (printed first, capped at 10M)
+3. Threads grab the next combo off a shared counter until all are done
+4. Stats per combo, sorted by `--sort stat` (default `equity`, high to low), top 10 printed
+
+- `--sort` takes any [stat name](engine.md#results). Drawdowns are negative, so high to low = smallest drawdown first
+- `--out sweep.csv|json` → every combo: params + all stats, in sorted order
+- Progress line on stderr for sweeps longer than 0.5 s
+- Results are identical for 1 vs N threads (checked)
+
+<details>
+<summary><b>Under the hood</b></summary>
+
+- Each thread loads the strategy once (JS runtime + compile / Lua state + prelude / `dlopen`) and reuses it for every combo. LuaJIT's JIT stays warm between runs
+- Engine state, indicator cache and current bar are `_Thread_local`; the bar data is shared read-only
+- Stats cost ~3.5% of sweep time (40.3 vs 38.9 ms, 199 combos)
+
+</details>

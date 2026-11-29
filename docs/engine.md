@@ -1,0 +1,94 @@
+# Engine
+
+[← back to the README](../README.md)
+
+## Engine features
+
+- **Netting mode** (default): one position per symbol, opposite orders reduce / close / flip it
+- **Hedging mode:** every order opens its own position (currently only switchable in code: `state.mode` in `matching_engine_init`)
+- **Order types:** market, limit, stop (stop-limit todo), plus SL/TP brackets on entries
+- **Partial fills:** `bar_fill_power` = max qty fillable per bar (default 999)
+- **Margin + liquidation** per market type (see [Margin](config.md#margin))
+- Reduce-only support in the engine
+- Position ids are separate from order ids
+- Fills record order id, position id, price, qty, side, realized PnL, fee
+
+**Fill rules:**
+- Market orders fill at the open of the next bar
+- Limits/stops trigger by direction. On a gap they fill at the open (limits get the better price, stops the worse one)
+- SL/TP get their own pass after entries. SL is checked first, and if both are hit in one bar the SL is assumed (pessimistic)
+- Entry filled mid-bar (limit/stop) → its TP waits a bar, its SL can still hit that bar (pessimistic)
+- SL/TP/close orders only ever close their own position; the other bracket gets cancelled (OCO)
+
+## Results
+
+```text
+performance
+  net profit         -1491.63    -14.92%
+  max drawdown       -9776.30    -56.99%  ███████████░░░░░░░░░
+  sharpe                -0.62   per bar, 365d/yr, 60.65s bars, rf 0
+  exposure                        50.03%  ██████████░░░░░░░░░░
+  fees                   0.00
+
+trades 2596
+  win rate                        23.73%  █████░░░░░░░░░░░░░░░  616W / 1980L
+  avg win              100.34
+  avg loss             -31.98
+  profit factor          0.98
+  best / worst        1317.76 / -276.70
+  open                  26.91   1 still open (unrealized), not in trade stats
+```
+
+Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
+
+<details>
+<summary><b>How the stats are defined</b></summary>
+
+| Stat | Definition |
+|---|---|
+| Trade | a closed position, PnL after fees (entry + exit) |
+| Open positions | not counted as trades; unrealized PnL goes into net profit + equity and gets its own `open` line |
+| Position qty | `starting_qty` = first fill, `total_qty` = everything added (both modes). Exports use `total_qty` |
+| Max drawdown | biggest drop from a running equity peak, per bar |
+| Sharpe | mean / std of per-bar equity returns, annualised with bars per year from the data's own average bar spacing (365 days, crypto), risk free 0 |
+| Exposure | % of bars with an open position at the close |
+| Profit factor | gross wins / gross losses (`inf` with no losses) |
+| Histogram | range = 1st..99th percentile, outliers go in the outer rows, 0 is always a row edge |
+
+Verified against an independent Python recompute from the exported JSON (`max_dd`, Sharpe, win rate, avg win/loss, PF, best/worst all match).
+
+</details>
+
+**Stat names** (for `--sort` and exports):
+`equity` `balance` `profit` `return_pct` `max_dd` `max_dd_pct` `sharpe` `bar_seconds` `exposure_pct` `fills` `fees` `trades` `wins` `win_rate` `avg_win` `avg_loss` `profit_factor` `best` `worst` `open_positions` `unrealized`
+
+**Export:**
+- `--out run.json` → `stats`, `trades` (id, side, opened/closed at, qty, entry, exit, pnl) and `equity` per bar. `inf`/`nan` become `null`
+- `--out trades.csv` → just the trade list
+
+## Data format
+
+**JSON:** `{ "candles": [[time, open, high, low, close, volume], ...] }`
+
+- Bad candles get skipped (zero/negative prices, high/low that don't contain the body, >10% garbage)
+- Tiny (<0.1%) high/low mismatches get repaired instead of skipped
+- Prints the first 5 skipped candles + a total
+- Uses cJSON because it's lenient (accepts `5.`-style numbers some exporters write, which strict `JSON.parse` rejects)
+
+<details>
+<summary><b>The <code>.bin</code> format</b></summary>
+
+```text
+[16 byte header][all t][all o][all h][all l][all c][all v]      each column = count doubles
+header: magic "ZBTC" · uint32 version (2) · uint64 bar count
+```
+
+- Same layout as in memory, so loading is one `fread` and no parsing
+- JS gets the columns zero-copy (immutable `Float64Array`s pointing straight at the C memory); Lua/C get raw pointers
+- Checks magic, version, and exact file size, so old/truncated files give a clear error instead of garbage
+
+> [!NOTE]
+> Raw little-endian doubles: fine on x86/arm64, won't load on big-endian.
+> A stale cache isn't detected: if `data.json` changes, regenerate the `.bin` by running the JSON again.
+
+</details>

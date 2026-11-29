@@ -1,0 +1,62 @@
+# Config
+
+[← back to the README](../README.md)
+
+Account and per-symbol market settings, reusable across runs (one file per market).
+
+```json
+{
+  "balance": 10000,
+  "symbols": {
+    "BTCUSDT": { "maker": 0.02, "taker": 0.05, "slippage": 0.01 }
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `balance` | starting balance (default `10000`) |
+| `maker` | fee in % of trade value on limits + TPs |
+| `taker` | fee in % of trade value on market orders, stops/SLs, closes |
+| `slippage` | % against you on market orders + stops/SLs: `price * (1 ± pct / 100)`. Limits/TPs don't slip |
+
+- Fees are `price * qty * pct / 100`, charged on every fill, entry and exit
+- Everything defaults to 0; missing keys keep the default
+- Flags override the file: `--balance n`, `--slip pct`, `--fee pct` (sets maker + taker)
+- One symbol per run for now: the first one in `symbols`. Its name goes on every order/position
+- Parsed once before the run, so there's no per-bar cost
+
+> [!IMPORTANT]
+> Unknown keys are an error. A typo like `"taker_fee"` would otherwise silently mean 0 fees.
+
+## Margin
+
+Optional, per symbol. Without `market` there's no margin model, so any size is allowed, and everything only gets closed (at the next open) once equity hits 0.
+
+```json
+"BTCUSDT": { "market": "perp", "leverage": 20, "maintenance": 0.5 },
+"AAPL":    { "market": "stock" },
+"ES":      { "market": "future", "multiplier": 50, "initial_margin": 12000, "maintenance_margin": 11000 }
+```
+
+`market` picks the config defaults and any key below overrides them:
+
+| `market` | initial | maintenance | short |
+|---|---|---|---|
+| `spot` | 100% | 0 | no |
+| `perp` | 10% (10x) | 0.4% | yes |
+| `stock` | 50% | 25% | yes |
+| `forex` | 3.33% (30:1) | 1.67% | yes |
+| `future` | `initial_margin` (required) | `maintenance_margin` (defaults to initial) | yes |
+
+| Key | Meaning |
+|---|---|
+| `leverage` | sets `initial` to `100 / leverage` |
+| `initial` / `maintenance` | margin in % of notional (`qty * price * multiplier`) |
+| `initial_margin` / `maintenance_margin` | fixed margin per contract, used instead of the % ones |
+| `multiplier` | contract size / point value (default 1, only used for margin for now) |
+| `shortable` | `true` / `false` |
+
+- **Orders:** an entry is rejected (returns id 0 with no sl/tp attached) when free margin can't cover its margin + taker fee. Free margin = equity − margin on open positions − margin on pending entries. Reducing a position is always allowed however, and shorts are rejected when not shortable
+- **Liquidation:** when the bar's low (long) / high (short) reaches the price where equity = maintenance margin, everything closes at that price (or at the open if it gapped past it). Pending orders get canceled
+- Cross margin only for now.

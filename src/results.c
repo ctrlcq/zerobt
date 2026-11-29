@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <math.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
 
 #define STAT(x) { #x, offsetof(struct results, x) }
 
@@ -27,6 +28,7 @@ void write_json(FILE *f, struct results *r, struct account *acc, trade_sum *t);
 void write_csv(FILE *f, struct account *acc, trade_sum *t);
 bool ends_with(const char *s, const char *ext);
 int by_value(const void *a, const void *b);
+int fit_width(int margin, int max);
 
 struct { const char *red, *green, *dim, *bold, *off; } color;
 
@@ -173,6 +175,14 @@ void meter(double frac, const char *col){
     printf("%s", color.off);
 }
 
+// terminal width minus the labels, max when not a tty
+int fit_width(int margin, int max){
+    struct winsize ws;
+    if(ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || ws.ws_col == 0) return max;
+    int w = ws.ws_col - margin;
+    return w < 20 ? 20 : w > max ? max : w;
+}
+
 void plot(const char *title, const double *v, int n, int height, double base, const char *base_label, bool fill){
     enum { WIDTH = 160 };
 
@@ -187,7 +197,8 @@ void plot(const char *title, const double *v, int n, int height, double base, co
     if(fill && span <= 0) return;
 
     // 2. avg / worst (when filled) in bucket -> row
-    int width = n < WIDTH ? n : WIDTH;
+    int max = fit_width(15, WIDTH);
+    int width = n < max ? n : max;
     int col[WIDTH];
     for(int x = 0; x < width; x++){
         int from = (long)x * n / width;
@@ -249,6 +260,8 @@ void histogram(struct account *acc, trade_sum *t){
     double w = (hi - lo) / BUCKETS;
     lo = -ceil(-lo / w - 1e-9) * w;
 
+    // labels + count take ~40 cols
+    int width = fit_width(40, WIDTH);
     int count[BUCKETS] = {0}, most = 0;
     for(int i = 0; i < n; i++){
         int b = (int)floor((p[i] - lo) / w);
@@ -262,7 +275,7 @@ void histogram(struct account *acc, trade_sum *t){
     for(int b = BUCKETS - 1; b >= 0; b--){
         double from = lo + b * w, to = from + w;
         const char *c = to <= 1e-9 ? color.red : color.green;
-        int len = count[b] ? (int)((double)count[b] * WIDTH / most + 0.5) : 0;
+        int len = count[b] ? (int)((double)count[b] * width / most + 0.5) : 0;
         if(count[b] && len == 0) len = 1;
 
         printf("%12.2f .. %-12.2f |%s", from, to, c);

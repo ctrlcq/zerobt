@@ -20,6 +20,7 @@ typedef struct { uint64_t id; double pnl, qty; uint64_t flip_id; double flip_qty
 
 void promote_orders(uint64_t time);
 void exec_fill(order *order, double qty, double price);
+bool reject_at_fill(order *o, double qty, double price);
 trade close_position(position *pos, double qty, double price, uint8_t reason);
 trade net(order *order, double qty, double price);
 trade hedge(order *order, double qty, double price);
@@ -46,7 +47,7 @@ uint64_t attach_sl(struct account *, uint64_t order_id, uint64_t position_id, do
 uint64_t attach_tp(struct account *, uint64_t order_id, uint64_t position_id, double price, double qty, uint8_t side, char symbol[16]);
 void close_position_request(struct account *a, uint64_t id);
 void request_close(struct account *a, uint64_t id, uint8_t reason);
-bool margin_ok(uint8_t side, double qty, double price);
+bool margin_ok(uint8_t side, double qty, double price, order *self);
 double margin(double qty, double price);
 
 void remove_at(position_list *l, int i);
@@ -322,7 +323,23 @@ double maintenance(double qty){
     return s->maintenance_margin ? qty * s->maintenance_margin : qty * state.price * s->multiplier * s->maintenance / 100;
 }
 
+// check margin again at the fill price
+bool reject_at_fill(order *o, double qty, double price){
+    if(o->parent_id || o->position_id || o->reduce_only) return false;
+    if(margin_ok(o->side, qty, price, o)) return false;
+
+    state.liquidity += qty;
+    o->status = ORDER_STATUS_CANCELED;
+    for(int i = 0; i < state.account->active.len; i++){
+        order *c = &state.account->active.items[i];
+        if(c->parent_id == o->id) c->status = ORDER_STATUS_CANCELED;
+    }
+    return true;
+}
+
 void exec_fill(order *o, double qty, double price){
+    if(state.account->symbol.market != MARKET_NONE && reject_at_fill(o, qty, price)) return;
+
     double remaining_qty = o->qty - o->qty_filled;
     double current_price = o->fill_price;
     double fill_qty = qty > remaining_qty ? remaining_qty : qty;
@@ -520,7 +537,7 @@ double margin(double qty, double price){
     return s->initial_margin ? qty * s->initial_margin : qty * price * s->multiplier * s->initial / 100;
 }
 
-bool margin_ok(uint8_t side, double qty, double price){
+bool margin_ok(uint8_t side, double qty, double price, order *self){
     struct account *a = state.account;
     struct symbol_config *s = &a->symbol;
     if(a->equity <= 0) return false;
@@ -545,7 +562,7 @@ bool margin_ok(uint8_t side, double qty, double price){
     for(int i = 0; i < a->open.len; i++) used += margin(a->open.items[i].remaining_qty, state.price);
     for(int i = 0; i < a->active.len; i++){
         order *o = &a->active.items[i];
-        if(o->parent_id || o->position_id || o->reduce_only) continue;
+        if(o == self || o->parent_id || o->position_id || o->reduce_only) continue;
         if(o->status != ORDER_STATUS_NEW && !can_fill(o)) continue;
         used += margin(o->qty - o->qty_filled, o->price);
     }
@@ -556,7 +573,7 @@ bool margin_ok(uint8_t side, double qty, double price){
 }
 
 uint64_t buy_market(struct account *a, double qty, char *symbol){
-    if(!margin_ok(SIDE_LONG, qty, state.price)) return 0;
+    if(!margin_ok(SIDE_LONG, qty, state.price, NULL)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,
@@ -577,7 +594,7 @@ uint64_t buy_market(struct account *a, double qty, char *symbol){
 }
 
 uint64_t sell_market(struct account *a, double qty, char *symbol){
-    if(!margin_ok(SIDE_SHORT, qty, state.price)) return 0;
+    if(!margin_ok(SIDE_SHORT, qty, state.price, NULL)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,
@@ -597,7 +614,7 @@ uint64_t sell_market(struct account *a, double qty, char *symbol){
 }
 
 uint64_t buy_limit(struct account *a, double price, double qty, char *symbol){
-    if(!margin_ok(SIDE_LONG, qty, price)) return 0;
+    if(!margin_ok(SIDE_LONG, qty, price, NULL)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,
@@ -617,7 +634,7 @@ uint64_t buy_limit(struct account *a, double price, double qty, char *symbol){
 }
 
 uint64_t sell_limit(struct account *a, double price, double qty, char *symbol){
-    if(!margin_ok(SIDE_SHORT, qty, price)) return 0;
+    if(!margin_ok(SIDE_SHORT, qty, price, NULL)) return 0;
     order new_order = {
         .id = ++state.id_count,
         .status = ORDER_STATUS_NEW,

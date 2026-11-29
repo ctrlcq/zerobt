@@ -10,7 +10,7 @@
 - Sweeps keep every result in memory (~150 bytes each, so 10M combos ≈ 1.5 GB); 10M combination cap
 - Lua/C indicators only work on the data columns, not your own arrays
 - Linux only for now (`dlopen`, `/tmp`, `pkg-config`)
-- Margin: checked when an order is placed and not when it fills. No isolated margin, funding, borrow fees or tiered maintenance yet
+- Margin: no isolated margin, funding, borrow fees or tiered maintenance yet
 
 ## Planned
 

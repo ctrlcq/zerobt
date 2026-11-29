@@ -58,6 +58,6 @@ Optional, per symbol. Without `market` there's no margin model, so any size is a
 | `multiplier` | contract size / point value (default 1). PnL, fees and margin all scale by it |
 | `shortable` | `true` / `false` |
 
-- **Orders:** an entry is rejected (returns id 0 with no sl/tp attached) when free margin can't cover its margin + taker fee. Free margin = equity − margin on open positions − margin on pending entries. Reducing a position is always allowed however, and shorts are rejected when not shortable
+- **Orders:** an entry is rejected (returns id 0 with no sl/tp attached) when free margin can't cover its margin + taker fee. Free margin = equity − margin on open positions − margin on pending entries. Reducing a position is always allowed however, and shorts are rejected when not shortable. It's checked again at the fill price, so an entry that no longer fits gets canceled along with its sl/tp
 - **Liquidation:** when the bar's low (long) / high (short) reaches the price where equity = maintenance margin, everything closes at that price (or at the open if it gapped past it). Pending orders get canceled
 - Cross margin only for now.

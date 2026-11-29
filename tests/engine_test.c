@@ -38,6 +38,7 @@ void future_fixed_margin(void);
 void maintenance_liquidates(void);
 void multiplier_pnl(void);
 void volume_partial_fills(void);
+void margin_at_fill(void);
 
 int main(void){
     cfg = default_config();
@@ -61,6 +62,7 @@ int main(void){
     maintenance_liquidates();
     multiplier_pnl();
     volume_partial_fills();
+    margin_at_fill();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -539,6 +541,31 @@ void volume_partial_fills(void){
     check("volume: 2nd fill", a.fills.len > 1 ? a.fills.items[1].price : 0, 110);
     check("volume: qty", a.open.len ? a.open.items[0].remaining_qty : 0, 1);
     check("volume: entry", a.open.len ? a.open.items[0].price : 0, 105);
+    destroy_account(&a);
+}
+
+void margin_at_fill(void){
+    struct bars b = {0};
+    bar(&b, 100, 100, 100, 100);
+    bar(&b, 120, 120, 120, 120);
+    bar(&b, 120, 120, 120, 120);
+
+    struct config c = default_config();
+    c.balance = 1000;
+    c.symbol.market = MARKET_SPOT;
+    c.symbol.initial = 100;
+    c.symbol.shortable = false;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    double id = -1;
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0) id = zb_buy_market(10, 90, NAN, NAN, NAN);
+    }
+    check("fill margin: accepted when placed", id > 0, 1);
+    check("fill margin: rejected at fill", a.fills.len, 0);
+    check("fill margin: sl canceled too", a.active.len, 0);
     destroy_account(&a);
 }
 

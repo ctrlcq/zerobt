@@ -115,17 +115,17 @@ A single run prints read / backtest / total time, balance / equity, fill count, 
 performance
   net profit         -1491.63    -14.92%
   max drawdown       -9776.30    -56.99%  ███████████░░░░░░░░░
-  sharpe                -0.62   per bar returns, annualised over 365 days of 60.65s bars, risk free 0
+  sharpe                -0.62   per bar, 365d/yr, 60.65s bars, rf 0
   exposure                        50.03%  ██████████░░░░░░░░░░
   fees                   0.00
 
 trades 2596
-  win rate                        23.73%  █████░░░░░░░░░░░░░░░  616 won / 1980 lost
+  win rate                        23.73%  █████░░░░░░░░░░░░░░░  616W / 1980L
   avg win              100.34
   avg loss             -31.98
   profit factor          0.98
   best / worst        1317.76 / -276.70
-  open                  26.91   1 still open, unrealized. in net profit + equity, not in the trade stats
+  open                  26.91   1 still open (unrealized), not in trade stats
 ```
 
 Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.

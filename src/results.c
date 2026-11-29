@@ -127,7 +127,7 @@ void print_results(struct results *r, struct account *acc){
     printf("  %-14s %s%12.2f %9.2f%%%s\n", "net profit", pl, r->profit, r->return_pct, color.off);
     printf("  %-14s %s%12.2f %9.2f%%%s  ", "max drawdown", color.red, r->max_dd, r->max_dd_pct, color.off);
     meter(-r->max_dd_pct / 100, color.red);
-    printf("\n  %-14s %12.2f   %sper bar returns, annualised over 365 days of %.2fs bars, risk free 0%s\n",
+    printf("\n  %-14s %12.2f   %sper bar, 365d/yr, %.2fs bars, rf 0%s\n",
            "sharpe", r->sharpe, color.dim, r->bar_seconds, color.off);
     printf("  %-14s %12s %9.2f%%  ", "exposure", "", r->exposure_pct);
     meter(r->exposure_pct / 100, "");
@@ -136,13 +136,13 @@ void print_results(struct results *r, struct account *acc){
     printf("\n%strades%s %.0f\n", color.bold, color.off, r->trades);
     printf("  %-14s %12s %9.2f%%  ", "win rate", "", r->win_rate);
     meter(r->win_rate / 100, color.green);
-    printf("  %.0f won / %.0f lost\n", r->wins, r->trades - r->wins);
+    printf("  %.0fW / %.0fL\n", r->wins, r->trades - r->wins);
     printf("  %-14s %s%12.2f%s\n", "avg win", color.green, r->avg_win, color.off);
     printf("  %-14s %s%12.2f%s\n", "avg loss", color.red, r->avg_loss, color.off);
     printf("  %-14s %12.2f\n", "profit factor", r->profit_factor);
     printf("  %-14s %s%12.2f%s / %s%.2f%s\n", "best / worst", color.green, r->best, color.off, color.red, r->worst, color.off);
     if(r->open_positions)
-        printf("  %-14s %12.2f   %s%.0f still open, unrealized. in net profit + equity, not in the trade stats%s\n",
+        printf("  %-14s %12.2f   %s%.0f still open (unrealized), not in trade stats%s\n",
                "open", r->unrealized, color.dim, r->open_positions, color.off);
 
     int n = acc->equity_history_length;

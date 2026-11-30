@@ -3,6 +3,7 @@
 #include "data.h"
 #include "results.h"
 #include "sweep.h"
+#include "fetch.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -23,6 +24,7 @@ uint64_t get_microseconds(void){
 
 int main(int argc, char* argv[]){
     uint64_t start = get_microseconds();
+    if(argc > 1 && strcmp(argv[1], "fetch") == 0) return fetch_main(argc - 1, argv + 1);
 
     char *data_path = NULL;
     const char *path = "strategy.js";
@@ -62,7 +64,7 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
 
@@ -76,7 +78,13 @@ int main(int argc, char* argv[]){
     struct data d;
     struct account account = init_account(&config);
 
-    // 1. parse
+    // 1. parse (binance:... -> fetched into the cache)
+    char fetched[1024];
+    bool spec = strncmp(data_path, "binance:", 8) == 0 || strncmp(data_path, "binance-um:", 11) == 0;
+    if(spec){
+        if(fetch_spec(data_path, fetched, sizeof fetched)) return 1;
+        data_path = fetched;
+    }
     if(read_data(data_path, &d)) return 1;
     uint64_t read = get_microseconds();
     printf("read in %zums (%zuus) \n", (read-start)/1000, read-start);

@@ -67,7 +67,7 @@ static void set_columns(struct data *d, uint32_t stride){
     d->v = d->c + stride;
 }
 
-static int alloc_data(struct data *d, uint32_t count){
+int alloc_data(struct data *d, uint32_t count){
     d->buf = malloc(sizeof(double) * COLUMNS * (count ? count : 1));
     if (!d->buf) return 1;
     d->length = count;
@@ -82,7 +82,7 @@ void free_data(struct data *d){
     d->length = 0;
 }
 
-static int write_bin(const char *path, const struct data *d){
+int write_bin(const char *path, const struct data *d){
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); return 1; }
 

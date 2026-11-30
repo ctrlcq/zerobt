@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="docs/strategies.md"><img src="https://img.shields.io/badge/strategies-24292f?style=for-the-badge" alt="strategies"></a>
+  <a href="docs/data.md"><img src="https://img.shields.io/badge/data-24292f?style=for-the-badge" alt="data"></a>
   <a href="docs/config.md"><img src="https://img.shields.io/badge/config-24292f?style=for-the-badge" alt="config"></a>
   <a href="docs/engine.md"><img src="https://img.shields.io/badge/engine-24292f?style=for-the-badge" alt="engine"></a>
   <a href="docs/performance.md"><img src="https://img.shields.io/badge/performance-24292f?style=for-the-badge" alt="performance"></a>
@@ -50,9 +51,8 @@
 git clone --recursive https://github.com/ctrlcq/zerobt && cd zerobt
 make && sudo make install
 
-bench/fetch_data.sh                                   # ~1M real BTC 1m bars from Binance
-zbt bench/data/btc_1m_1M.bin examples/ma_cross.lua
-zbt bench/data/btc_1m_1M.bin examples/ma_cross.lua --sweep
+zbt binance:BTCUSDT:1m:2026-01:2026-06 examples/ma_cross.lua           # downloads + caches the data
+zbt binance:BTCUSDT:1m:2026-01:2026-06 examples/ma_cross.lua --sweep
 ```
 
 > [!NOTE]
@@ -63,12 +63,15 @@ Requirements: gcc 16+, cmake, LuaJIT. More in [build](docs/build.md).
 ## Usage
 
 ```sh
-zbt <data.json|data.bin> [strategy] [--config file.json] [--balance n] [--slip pct] [--fee pct]
-    [--out file.json|csv] [--sweep] [--sort stat] [--threads n] [--version]
+zbt <data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]> [strategy] [--config file.json] [--balance n]
+    [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--sort stat] [--threads n] [--version]
+zbt fetch binance SYMBOL INTERVAL FROM [TO] [--market spot|um] [--out file.bin]
 
 # example
-zbt BTCUSDT_1m_2025.bin mystrategy.lua --config cfg.json --sweep --threads 12
+zbt binance:ETHUSDT:15m:2025-01:2025-12 mystrategy.lua --config cfg.json --sweep --threads 12
 ```
+
+Data: see [data](docs/data.md) for the Binance download, the cache, and your own files.
 
 The strategy is picked by extension: `.js` (QuickJS), `.lua` (LuaJIT), `.c`/`.cpp` (compiled at runtime) or a prebuilt `.so`.
 

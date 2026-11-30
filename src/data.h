@@ -15,3 +15,5 @@ struct data {
 
 int read_data(char *path, struct data *out);
 void free_data(struct data *d);
+int alloc_data(struct data *d, uint32_t count);
+int write_bin(const char *path, const struct data *d);

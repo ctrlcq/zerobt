@@ -29,17 +29,23 @@ performance
   sharpe                -0.62   per bar, 365d/yr, 60.65s bars, rf 0
   exposure                        50.03%  ██████████░░░░░░░░░░
   fees                   0.00
+  break-even fee                -0.0010%  per fill, profit would be 0 at this fee
 
 trades 2596
   win rate                        23.73%  █████░░░░░░░░░░░░░░░  616W / 1980L
   avg win              100.34
   avg loss             -31.98
+  avg trade                     -0.0020%  net, of the trade's size
   profit factor          0.98
   best / worst        1317.76 / -276.70
   open                  26.91   1 still open (unrealized), not in trade stats
 ```
 
 Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
+
+**Warnings** for results that look better than they'd trade:
+- **break-even fee below 0.05%:** the edge per trade is smaller than what an exchange charges (Binance: ~0.02% maker, 0.05% futures taker, 0.1% spot taker per fill). Lots of tiny trades with a huge return and 0 fees is a classic case
+- **equity hit 0 with no `market` in the config:** nothing checks margin, so a `buyMarket(1)` on BTC with $10k is ~10× leverage and the returns (and drawdowns) are that much bigger
 
 <details>
 <summary><b>How the stats are defined</b></summary>
@@ -53,6 +59,8 @@ Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
 | Sharpe | mean / std of per-bar equity returns, annualised with bars per year from the data's own average bar spacing (365 days, crypto), risk free 0 |
 | Skew / kurt | of the same per-bar returns as the Sharpe. Kurtosis isn't excess (normal = 3) |
 | Exposure | % of bars with an open position at the close |
+| Break-even fee | `(profit + fees) / value of all fills`: the fee per fill (same unit as `--fee`) that would make net profit 0, keeping the same trades and slippage |
+| Avg trade | net PnL of closed trades / their entry value, so a trade counts by its size |
 | Profit factor | gross wins / gross losses (`inf` with no losses) |
 | Histogram | range = 1st..99th percentile, outliers go in the outer rows, 0 is always a row edge |
 
@@ -61,7 +69,7 @@ Verified against an independent Python recompute from the exported JSON (`max_dd
 </details>
 
 **Stat names** (for `--sort` and exports):
-`equity` `balance` `profit` `return_pct` `max_dd` `max_dd_pct` `sharpe` `bar_seconds` `exposure_pct` `skew` `kurt` `fills` `fees` `trades` `wins` `win_rate` `avg_win` `avg_loss` `profit_factor` `best` `worst` `open_positions` `unrealized`
+`equity` `balance` `profit` `return_pct` `max_dd` `max_dd_pct` `sharpe` `bar_seconds` `exposure_pct` `skew` `kurt` `fills` `fees` `breakeven_fee` `trades` `wins` `win_rate` `avg_win` `avg_loss` `avg_trade_pct` `profit_factor` `best` `worst` `open_positions` `unrealized`
 
 **Export:**
 - `--out run.json` -> `stats`, `trades` (id, side, opened/closed at, qty, entry, exit, pnl, reason) and `equity` per bar. `inf`/`nan` become `null`

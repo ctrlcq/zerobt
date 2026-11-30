@@ -11,8 +11,9 @@ struct results {
     double sharpe, bar_seconds, exposure_pct;
     double skew, kurt;
     double fills, fees;
+    double breakeven_fee;
     double trades, wins, win_rate;
-    double avg_win, avg_loss, profit_factor;
+    double avg_win, avg_loss, avg_trade_pct, profit_factor;
     double best, worst;
     double open_positions, unrealized;
 };
@@ -23,6 +24,7 @@ extern const int stat_count;
 
 struct results calculate_results(struct account *acc, struct data *d);
 void print_results(struct results *r, struct account *acc);
+void print_warnings(struct results *r, int market, const char *who);
 int write_results(const char *path, struct results *r, struct account *acc);
 
 int find_stat(const char *name);

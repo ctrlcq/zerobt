@@ -12,15 +12,15 @@
 const struct stat_field stat_fields[] = {
     STAT(equity), STAT(balance), STAT(profit), STAT(return_pct),
     STAT(max_dd), STAT(max_dd_pct), STAT(sharpe), STAT(bar_seconds), STAT(exposure_pct), STAT(skew), STAT(kurt),
-    STAT(fills), STAT(fees), STAT(trades), STAT(wins), STAT(win_rate),
-    STAT(avg_win), STAT(avg_loss), STAT(profit_factor), STAT(best), STAT(worst),
+    STAT(fills), STAT(fees), STAT(breakeven_fee), STAT(trades), STAT(wins), STAT(win_rate),
+    STAT(avg_win), STAT(avg_loss), STAT(avg_trade_pct), STAT(profit_factor), STAT(best), STAT(worst),
     STAT(open_positions), STAT(unrealized),
 };
 const int stat_count = sizeof(stat_fields) / sizeof(stat_fields[0]);
 
 const char *reason_names[] = { "", "order", "market", "manual", "stop_loss", "take_profit", "liquidated" };
 
-typedef struct { double pnl, exit_qty, exit_value; uint8_t side; } trade_sum;
+typedef struct { double pnl, entry_value, exit_qty, exit_value; uint8_t side; } trade_sum;
 
 trade_sum *sum_trades(struct account *acc);
 void plot(const char *title, const double *v, int n, int height, double base, const char *base_label, bool fill);
@@ -32,7 +32,7 @@ bool ends_with(const char *s, const char *ext);
 int by_value(const void *a, const void *b);
 int fit_width(int margin, int max);
 
-struct { const char *red, *green, *dim, *bold, *off; } color;
+struct { const char *red, *green, *yellow, *dim, *bold, *off; } color;
 
 struct results calculate_results(struct account *acc, struct data *d){
     struct results r = {
@@ -42,7 +42,13 @@ struct results calculate_results(struct account *acc, struct data *d){
         .profit = acc->equity - acc->start_balance,
     };
     r.return_pct = r.profit / acc->start_balance * 100;
-    for(int i = 0; i < acc->fills.len; i++) r.fees += acc->fills.items[i].fee;
+    double traded = 0;
+    for(int i = 0; i < acc->fills.len; i++){
+        r.fees += acc->fills.items[i].fee;
+        traded += acc->fills.items[i].price * acc->fills.items[i].qty;
+    }
+    traded *= acc->symbol.multiplier;
+    r.breakeven_fee = traded > 0 ? (r.profit + r.fees) / traded * 100 : 0;
 
     // 1. drawdown + sharpe
     double *e = acc->equity_history;
@@ -86,9 +92,10 @@ struct results calculate_results(struct account *acc, struct data *d){
 
     // 2. trades
     trade_sum *t = sum_trades(acc);
-    double won = 0, lost = 0;
+    double won = 0, lost = 0, entered = 0;
     for(int i = 0; i < acc->closed.len; i++){
         double p = t[acc->closed.items[i].id].pnl;
+        entered += t[acc->closed.items[i].id].entry_value;
         if(r.trades == 0 || p > r.best) r.best = p;
         if(r.trades == 0 || p < r.worst) r.worst = p;
         r.trades++;
@@ -101,6 +108,9 @@ struct results calculate_results(struct account *acc, struct data *d){
     r.win_rate = r.trades ? 100 * r.wins / r.trades : 0;
     r.avg_win = r.wins ? won / r.wins : 0;
     r.avg_loss = losses ? lost / losses : 0;
+    // net pnl per $ put in so trades of any size count by their size
+    entered *= acc->symbol.multiplier;
+    r.avg_trade_pct = entered > 0 ? (won + lost) / entered * 100 : 0;
     r.profit_factor = lost < 0 ? won / -lost : won > 0 ? INFINITY : 0;
     return r;
 }
@@ -122,19 +132,36 @@ trade_sum *sum_trades(struct account *acc){
         if(f->side != s->side){
             s->exit_qty += f->qty;
             s->exit_value += f->qty * f->price;
+        }else{
+            s->entry_value += f->qty * f->price;
         }
     }
     return t;
 }
 
-void print_results(struct results *r, struct account *acc){
+void set_colors(void){
     bool tty = isatty(STDOUT_FILENO);
-    color.red   = tty ? "\033[31m" : "";
-    color.green = tty ? "\033[32m" : "";
-    color.dim   = tty ? "\033[2m"  : "";
-    color.bold  = tty ? "\033[1m"  : "";
-    color.off   = tty ? "\033[0m"  : "";
+    color.red    = tty ? "\033[31m" : "";
+    color.green  = tty ? "\033[32m" : "";
+    color.yellow = tty ? "\033[33m" : "";
+    color.dim    = tty ? "\033[2m"  : "";
+    color.bold   = tty ? "\033[1m"  : "";
+    color.off    = tty ? "\033[0m"  : "";
+}
 
+// warn when a backtest looks better than it would trade
+void print_warnings(struct results *r, int market, const char *who){
+    set_colors();
+    if(r->max_dd_pct <= -100 && market == MARKET_NONE)
+        printf("%swarning: %sequity hit 0. without \"market\" in the config there's no margin check, so orders can be way bigger than the account%s\n",
+               color.yellow, who, color.off);
+    if(r->profit > 0 && r->trades && r->breakeven_fee < 0.05)
+        printf("%swarning: %sbreak-even fee is %.4f%% per fill, below real fees (~0.02-0.1%%). try --fee 0.05 --slip 0.005%s\n",
+               color.yellow, who, r->breakeven_fee, color.off);
+}
+
+void print_results(struct results *r, struct account *acc){
+    set_colors();
     const char *pl = r->profit >= 0 ? color.green : color.red;
     printf("\n%sperformance%s\n", color.bold, color.off);
     printf("  %-14s %s%12.2f %9.2f%%%s\n", "net profit", pl, r->profit, r->return_pct, color.off);
@@ -145,6 +172,8 @@ void print_results(struct results *r, struct account *acc){
     printf("  %-14s %12s %9.2f%%  ", "exposure", "", r->exposure_pct);
     meter(r->exposure_pct / 100, "");
     printf("\n  %-14s %12.2f\n", "fees", r->fees);
+    printf("  %-14s %12s %9.4f%%  %sper fill, profit would be 0 at this fee%s\n",
+           "break-even fee", "", r->breakeven_fee, color.dim, color.off);
 
     printf("\n%strades%s %.0f\n", color.bold, color.off, r->trades);
     printf("  %-14s %12s %9.2f%%  ", "win rate", "", r->win_rate);
@@ -152,6 +181,7 @@ void print_results(struct results *r, struct account *acc){
     printf("  %.0fW / %.0fL\n", r->wins, r->trades - r->wins);
     printf("  %-14s %s%12.2f%s\n", "avg win", color.green, r->avg_win, color.off);
     printf("  %-14s %s%12.2f%s\n", "avg loss", color.red, r->avg_loss, color.off);
+    printf("  %-14s %12s %9.4f%%  %snet, of the trade's size%s\n", "avg trade", "", r->avg_trade_pct, color.dim, color.off);
     printf("  %-14s %12.2f\n", "profit factor", r->profit_factor);
     printf("  %-14s %s%12.2f%s / %s%.2f%s\n", "best / worst", color.green, r->best, color.off, color.red, r->worst, color.off);
     if(r->open_positions)

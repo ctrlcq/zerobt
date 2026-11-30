@@ -82,7 +82,7 @@ int run_split(struct data *d, const char *path, struct config *config, double sp
     uint32_t cut = d->length * split;
     struct data part[2] = { data_slice(d, 0, cut), data_slice(d, cut, d->length) };
 
-    printf("\n%-6s %8s %12s %9s %9s %7s %7s %7s %7s\n", "", "bars", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf");
+    printf("\n%-6s %8s %12s %9s %9s %7s %7s %7s %7s %8s\n", "", "bars", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf", "be fee%");
     for(int i = 0; i < 2; i++){
         struct account a = init_account(config);
         run_strategy(&part[i], &a, path);
@@ -176,7 +176,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     printf("\nsorted by %s%s\n", sort, split ? " on train" : "");
     if(split) printf("%-17s | %s\n", "train", "test");
     if(split) printf("%9s %7s | %9s %9s %7s %7s", "return%", "sharpe", "return%", "maxdd%", "sharpe", "trades");
-    else printf("%12s %9s %9s %7s %7s %7s %7s", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf");
+    else printf("%12s %9s %9s %7s %7s %7s %7s %8s", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf", "be fee%");
     for(int i = 0; i < sweep.count; i++) printf(" %12s", sweep.params[i].name);
     printf("\n");
 
@@ -206,6 +206,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     if(!isnan(p))
         printf("pbo %.2f  (in %.0f%% of %d train/test splits the best sharpe on train was below the median on test)\n",
                p, p * 100, splits);
+    if(job.results[0].stats.equity != -INFINITY) print_warnings(&job.results[0].stats, config->symbol.market, "top one: ");
 
     int err = out ? write_sweep(out, combos) : 0;
     free(job.results);
@@ -413,8 +414,8 @@ void unload(void){
 }
 
 void print_row(struct results *s){
-    printf("%12.2f %9.2f %9.2f %7.2f %7.0f %7.2f %7.2f",
-           s->equity, s->return_pct, s->max_dd_pct, s->sharpe, s->trades, s->win_rate, s->profit_factor);
+    printf("%12.2f %9.2f %9.2f %7.2f %7.0f %7.2f %7.2f %8.4f",
+           s->equity, s->return_pct, s->max_dd_pct, s->sharpe, s->trades, s->win_rate, s->profit_factor, s->breakeven_fee);
 }
 
 void show_progress(double started){

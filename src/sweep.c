@@ -79,7 +79,6 @@ void run_strategy(struct data *d, struct account *account, const char *path){
     }
 }
 
-// todo warm up indicators
 int run_split(struct data *d, const char *path, struct config *config, double split){
     uint32_t cut = d->length * split;
     struct data part[2] = { data_slice(d, 0, cut), data_slice(d, cut, d->length) };

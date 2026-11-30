@@ -8,6 +8,7 @@ enum {
 
 struct data {
     uint32_t length;
+    uint32_t warmup;
     uint8_t level;
     double *buf;
     double *t, *o, *h, *l, *c, *v;

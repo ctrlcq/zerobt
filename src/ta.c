@@ -2,6 +2,7 @@
 #include "api.h"
 #include "zb.h"
 #include <stdlib.h>
+#include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
 #include <math.h>
@@ -34,6 +35,7 @@ typedef struct {
     double params[MAX_PARAMS];
     double *values;
     size_t n;
+    size_t warm;
     int outputs;
 } line;
 
@@ -49,6 +51,7 @@ line *find_line(int indicator, const void *key, double *params);
 line *compute_line(int indicator, const void *key, const double *series, size_t n, double *params, const char **err);
 bool same_line(line *l, int indicator, const void *key, double *params);
 static inline int line_values(line *l, double *out);
+bool data_column(const double *series);
 JSValue js_line(JSContext *ctx, line *l);
 JSValue js_indicator(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic);
 
@@ -171,7 +174,7 @@ JSValue js_line(JSContext *ctx, line *l){
 }
 
 static inline int line_values(line *l, double *out){
-    size_t bar = api_bar;
+    size_t bar = api_bar + l->warm;
     if(bar >= l->n){
         for(int k = 0; k < l->outputs; k++) out[k] = NAN;
         return l->outputs;
@@ -204,6 +207,10 @@ void ta_value(int indicator, const double *series, size_t n, double *params, con
 }
 
 line *compute_line(int indicator, const void *key, const double *series, size_t n, double *params, const char **err){
+    size_t warm = data_column(series) ? zb_data()->warmup : 0;
+    series -= warm;
+    n += warm;
+
     double *values = malloc(sizeof(double) * n * ta_outputs(indicator));
     if(!values){
         *err = "out of memory";
@@ -222,6 +229,7 @@ line *compute_line(int indicator, const void *key, const double *series, size_t 
         .series = JS_UNDEFINED,
         .values = values,
         .n = n,
+        .warm = warm,
         .outputs = ta_outputs(indicator),
     };
     memcpy(new_line.params, params, sizeof(new_line.params));
@@ -243,6 +251,12 @@ line *find_line(int indicator, const void *key, double *params){
         return l;
     }
     return NULL;
+}
+
+bool data_column(const double *series){
+    struct data *d = zb_data();
+    return series == d->t || series == d->o || series == d->h
+        || series == d->l || series == d->c || series == d->v;
 }
 
 bool same_line(line *l, int indicator, const void *key, double *params){
@@ -317,9 +331,10 @@ const char *rsi(const double *in, size_t n, double *params, double *out){
 const char *atr(const double *in, size_t n, double *params, double *out){
     if(params[0] < 1) return "length must be >= 1";
     size_t length = (size_t)params[0];
+
     struct data *d = zb_data();
-    const double *h = d->h, *l = d->l;
-    in = d->c;
+    ptrdiff_t at = in - d->c;
+    const double *h = d->h + at, *l = d->l + at;
 
     double sum = 0;
     for(size_t i = 0; i < n; i++){

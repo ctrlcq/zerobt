@@ -95,6 +95,7 @@ void zb_ta_all(int indicator, const double *series, double *out, double p0, doub
         zb.error = "unknown indicator";
         return;
     }
+    if(ta_bars(indicator)) series = zb.data->c;
 
     // any array of zb_bars() values, read on the first call
     const char *err = NULL;

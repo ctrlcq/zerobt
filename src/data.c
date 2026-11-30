@@ -80,6 +80,7 @@ struct data data_slice(const struct data *d, uint32_t from, uint32_t to){
     struct data s = *d;
     s.buf = NULL;
     s.length = to - from;
+    s.warmup = d->warmup + from;
     s.t += from; s.o += from; s.h += from;
     s.l += from; s.c += from; s.v += from;
     return s;

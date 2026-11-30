@@ -214,7 +214,7 @@ train             | test
 ```
 
 - Without `--sweep` it runs train and test once each and prints both.
-- Indicators start cold on the test bars (no warmup yet), so the first `len` bars of the test part have no signal.
+- Indicators on the data columns are warmed up on the train bars, so on the test part they have the same values as in a run over all the bars (your own arrays only cover the test bars, so they start cold). Your strategy, the account and the stats only see the test bars.
 - `--out` only has the train stats for now.
 
 ### Deflated Sharpe

@@ -35,6 +35,8 @@ struct job {
     int combos;
     int counts[MAX_SWEEP_PARAMS];
     result *results;
+    int pbo;
+    double *blocks;
     atomic_int next;
     atomic_int done;
     atomic_int running;
@@ -48,6 +50,10 @@ void run_test(struct data *test, int n, struct results *out);
 void print_row(struct results *s);
 double deflated_sharpe(int combos, double *noise);
 double norm_cdf(double x);
+void block_sums(struct account *a, double *b);
+double pbo(int combos, int *splits);
+void subset_sums(double *b, int h, double lo[][3], double hi[][3], double *all);
+double block_sharpe(double *x);
 double norm_inv(double p);
 int frontend(const char *path);
 void show_progress(double started);
@@ -89,7 +95,7 @@ int run_split(struct data *d, const char *path, struct config *config, double sp
     return 0;
 }
 
-int run_sweep(struct data *d, const char *path, struct config *config, int threads, const char *sort, const char *out, double split){
+int run_sweep(struct data *d, const char *path, struct config *config, int threads, const char *sort, const char *out, double split, int blocks){
     job.sort = find_stat(sort);
     if(job.sort < 0){
         fprintf(stderr, "unknown --sort %s, one of:", sort);
@@ -142,10 +148,12 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     job.frontend = frontend(path);
     job.combos = combos;
     job.results = malloc(sizeof(result) * combos);
+    job.pbo = blocks;
+    job.blocks = blocks ? malloc(sizeof(double) * combos * blocks * 3) : NULL;
     atomic_store(&job.next, 0);
     atomic_store(&job.done, 0);
     atomic_store(&job.running, threads);
-    if(!job.results){
+    if(!job.results || (blocks && !job.blocks)){
         fprintf(stderr, "out of memory\n");
         return 1;
     }
@@ -193,8 +201,15 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
         printf("\ndeflated sharpe %.2f  (P(real sharpe > 0) for the top one, best of %ld noise strats ≈ sharpe %.2f)\n",
                dsr, combos, noise);
 
+    int splits;
+    double p = blocks ? pbo(combos, &splits) : NAN;
+    if(!isnan(p))
+        printf("pbo %.2f  (in %.0f%% of %d train/test splits the best sharpe on train was below the median on test)\n",
+               p, p * 100, splits);
+
     int err = out ? write_sweep(out, combos) : 0;
     free(job.results);
+    free(job.blocks);
     return err;
 }
 
@@ -210,6 +225,7 @@ void *worker(void *arg){
 
         struct account a = init_account(&job.config);
         run_loaded(&a);
+        if(job.pbo) block_sums(&a, job.blocks + (size_t)c * job.pbo * 3);
         job.results[c] = (result){
             .stats = calculate_results(&a, job.data),
             .combo = c,
@@ -271,6 +287,91 @@ double deflated_sharpe(int combos, double *noise){
     double den = 1 - top->skew * sr + (top->kurt - 1) / 4 * sr * sr;
     if(den <= 0) return NAN;
     return norm_cdf((sr - sr0) * sqrt(job.data->length - 1.0) / sqrt(den));
+}
+
+void block_sums(struct account *a, double *b){
+    int n = a->equity_history_length, s = job.pbo;
+    double *e = a->equity_history;
+    memset(b, 0, sizeof(double) * s * 3);
+    for(int i = 0; i < n; i++){
+        double prev = i ? e[i - 1] : a->start_balance;
+        if(prev <= 0) continue;
+        double ret = e[i] / prev - 1;
+        double *x = b + (long)i * s / n * 3;
+        x[0]++;
+        x[1] += ret;
+        x[2] += ret * ret;
+    }
+}
+
+double pbo(int combos, int *splits){
+    // cscv
+
+    int s = job.pbo, h = s / 2, n = 0, m = 0;
+    while(n < combos && job.results[n].stats.equity != -INFINITY) n++;
+    if(n < 2) return NAN;
+
+    int masks[12870]; // 16 choose 8
+    for(int mask = 0; mask < 1 << s; mask++) if(__builtin_popcount(mask) == h) masks[m++] = mask;
+    struct { double train, test, rank; int best; } *c = calloc(m, sizeof *c);
+    if(!c) return NAN;
+
+    // 0 = best on train per split
+    // 1= its rank 1..n on test (ties count half)
+    for(int pass = 0; pass < 2; pass++){
+        for(int i = 0; i < n; i++){
+            double lo[256][3], hi[256][3], all[3];
+            subset_sums(job.blocks + (size_t)job.results[i].combo * s * 3, h, lo, hi, all);
+            for(int j = 0; j < m; j++){
+                double *a = lo[masks[j] & ((1 << h) - 1)];
+                double *b = hi[masks[j] >> h];
+
+                double in[3] = { a[0] + b[0], a[1] + b[1], a[2] + b[2] };
+                double out[3] = { all[0] - in[0], all[1] - in[1], all[2] - in[2] };
+
+                if(pass == 0){
+                    double train = block_sharpe(in);
+                    if(i == 0 || train > c[j].train){
+                        c[j].train = train;
+                        c[j].test = block_sharpe(out);
+                        c[j].rank = 1;
+                        c[j].best = i;
+                    }
+                }else if(i != c[j].best){
+                    double test = block_sharpe(out);
+                    if(test < c[j].test) c[j].rank++;
+                    else if(test == c[j].test) c[j].rank += 0.5;
+                }
+            }
+        }
+    }
+
+    // below the median = logit <= 0
+    int below = 0;
+    for(int j = 0; j < m; j++) if(c[j].rank / (n + 1) <= 0.5) below++;
+    free(c);
+    *splits = m;
+
+    return (double)below / m;
+}
+
+void subset_sums(double *b, int h, double lo[][3], double hi[][3], double *all){
+    for(int x = 0; x < 3; x++) lo[0][x] = hi[0][x] = 0;
+    for(int sub = 1; sub < 1 << h; sub++){
+        int k = __builtin_ctz(sub), rest = sub & (sub - 1);
+        for(int x = 0; x < 3; x++){
+            lo[sub][x] = lo[rest][x] + b[k * 3 + x];
+            hi[sub][x] = hi[rest][x] + b[(k + h) * 3 + x];
+        }
+    }
+    int full = (1 << h) - 1;
+    for(int x = 0; x < 3; x++) all[x] = lo[full][x] + hi[full][x];
+}
+
+double block_sharpe(double *x){
+    if(x[0] < 2) return 0;
+    double mean = x[1] / x[0], var = x[2] / x[0] - mean * mean;
+    return var > 0 ? mean / sqrt(var) : 0;
 }
 
 double norm_cdf(double x){

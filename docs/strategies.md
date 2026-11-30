@@ -175,6 +175,28 @@ Printed under every sweep. If you run 199 strategies with no edge at all, the be
 - It only knows about this sweep. If you've already tried 10 other ideas, the real number of trials is higher and the real DSR is lower
 - With `--split` it's computed on the train part (where the picking happened)
 
+### Probability of backtest overfitting
+
+```sh
+zbt btc.bin strat.lua --sweep --pbo 16
+```
+```text
+pbo 0.31  (in 31% of 12870 train/test splits the best sharpe on train was below the median on test)
+```
+
+`--split` is one train/test cut. PBO tries all of them ([Bailey, Borwein, López de Prado & Zhu, 2015](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2326253), "CSCV"):
+
+1. Cut the bars into 16 blocks, run every combo once over all of them.
+2. For every way to pick 8 blocks as train (12870 ways), the other 8 are test
+3. Take the combo with the best sharpe on train and see where it ranks on test among all combos
+4. PBO = how often it lands in the bottom half
+
+- 0 means picking the best on train also gives you an above average one on test. 0.5 is flipping a coin, so the sweep found nothing. Above 0.5 is worse than picking at random
+- Always ranks by Sharpe (not `--sort`), and combos that didn't run are left out
+- Blocks aren't in time order, so a test block can come before a train block. Fine for ranking combos, not a replacement for walk-forward
+- Even number of blocks from 2 to 16. More blocks = more splits but fewer bars each
+- Costs one extra pass over each combo's equity, plus the splits at the end (~40 ms for 199 combos, the same for any number of bars)
+
 <details>
 <summary><b>Under the hood</b></summary>
 

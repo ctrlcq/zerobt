@@ -5,9 +5,11 @@ uint32_t zb_bars(void);
 const double *zb_series(int col);
 const char *zb_error(void);
 double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3);
+void zb_ta_all(int indicator, const double *series, double *out, double p0, double p1, double p2, double p3);
 int zb_ta_count(void);
 const char *zb_ta_name(int i);
 bool zb_ta_bars(int i);
+int zb_ta_outputs(int i);
 typedef struct {
     double id, order_id;
     double price, qty, unrealized;
@@ -81,7 +83,15 @@ for i = 0, C.zb_ta_count() - 1 do
         -- level 3 = the strat line that called the indicator
         if e ~= nil then error(name .. ": " .. ffi.string(e), 3) end
     end
-    if C.zb_ta_bars(i) then
+    if C.zb_ta_outputs(i) > 1 then
+        -- multiple returns
+        local out = ffi.new("double[4]")
+        _G[name] = function(s, a, b, c, d)
+            C.zb_ta_all(id, s, out, a or 0, b or 0, c or 0, d or 0)
+            if out[0] ~= out[0] then fail() end
+            return out[0], out[1], out[2], out[3]
+        end
+    elseif C.zb_ta_bars(i) then
         -- bar indicators (atr) have no series arg
         _G[name] = function(a, b, c, d)
             local v = C.zb_ta(id, nil, a or 0, b or 0, c or 0, d or 0)

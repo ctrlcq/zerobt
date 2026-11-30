@@ -24,6 +24,7 @@ typedef struct {
     int param_count;
     const char *usage;
     bool bars;
+    int outputs;
 } indicator;
 
 typedef struct {
@@ -33,6 +34,7 @@ typedef struct {
     double params[MAX_PARAMS];
     double *values;
     size_t n;
+    int outputs;
 } line;
 
 typedef struct { line *items; int len, cap; } line_list;
@@ -41,10 +43,13 @@ const char *sma(const double *in, size_t n, double *params, double *out);
 const char *ema(const double *in, size_t n, double *params, double *out);
 const char *rsi(const double *in, size_t n, double *params, double *out);
 const char *atr(const double *in, size_t n, double *params, double *out);
+const char *bb(const double *in, size_t n, double *params, double *out);
 
 line *find_line(int indicator, const void *key, double *params);
 line *compute_line(int indicator, const void *key, const double *series, size_t n, double *params, const char **err);
 bool same_line(line *l, int indicator, const void *key, double *params);
+static inline int line_values(line *l, double *out);
+JSValue js_line(JSContext *ctx, line *l);
 JSValue js_indicator(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic);
 
 indicator indicators[] = {
@@ -52,6 +57,7 @@ indicator indicators[] = {
     { .name = "ema", .fn = ema, .param_count = 1, .usage = "ema(series, length)" },
     { .name = "rsi", .fn = rsi, .param_count = 1, .usage = "rsi(series, length)" },
     { .name = "atr", .fn = atr, .param_count = 1, .usage = "atr(length)", .bars = true },
+    { .name = "bb", .fn = bb, .param_count = 2, .usage = "bb(series, length, mult)", .outputs = 3 },
 };
 int indicator_count = sizeof(indicators) / sizeof(indicators[0]);
 
@@ -73,6 +79,10 @@ const char *ta_name(int i){
 
 bool ta_bars(int i){
     return indicators[i].bars;
+}
+
+int ta_outputs(int i){
+    return indicators[i].outputs > 1 ? indicators[i].outputs : 1;
 }
 
 void ta_register(JSContext *ctx, JSValue global){
@@ -110,9 +120,10 @@ JSValue js_indicator(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     if(ind->bars){
         const char *err = NULL;
         struct data *d = zb_data();
-        double v = ta_value(magic, d->c, d->length, params, &err);
-        if(err) return JS_ThrowRangeError(ctx, "%s: %s", ind->name, err);
-        return JS_NewFloat64(ctx, v);
+        line *l = find_line(magic, d->c, params);
+        if(!l) l = compute_line(magic, d->c, d->c, d->length, params, &err);
+        if(!l) return JS_ThrowRangeError(ctx, "%s: %s", ind->name, err);
+        return js_line(ctx, l);
     }
 
     if(JS_VALUE_GET_TAG(argv[0]) != JS_TAG_OBJECT)
@@ -121,7 +132,7 @@ JSValue js_indicator(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 
     // already computed -> just return the value at this bar
     line *l = find_line(magic, key, params);
-    if(l) return JS_NewFloat64(ctx, api_bar < l->n ? l->values[api_bar] : NAN);
+    if(l) return js_line(ctx, l);
 
     // otherwise get the raw data, compute the whole line and cache it
     if(JS_GetTypedArrayType(argv[0]) != JS_TYPED_ARRAY_FLOAT64)
@@ -143,28 +154,57 @@ JSValue js_indicator(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     if(!l) return JS_ThrowRangeError(ctx, "%s: %s", ind->name, err);
 
     l->series = JS_DupValue(ctx, argv[0]);
-    return JS_NewFloat64(ctx, api_bar < l->n ? l->values[api_bar] : NAN);
+    return js_line(ctx, l);
 }
 
-// fast path for non js callers. true if already computed
+JSValue js_line(JSContext *ctx, line *l){
+    double out[MAX_OUTPUTS];
+    //one number
+    int count = line_values(l, out);
+    if(count == 1) return JS_NewFloat64(ctx, out[0]);
+
+    //multiple
+    JSValue arr = JS_NewArray(ctx);
+    for(int k = 0; k < count; k++) JS_SetPropertyUint32(ctx, arr, k, JS_NewFloat64(ctx, out[k]));
+
+    return arr;
+}
+
+static inline int line_values(line *l, double *out){
+    size_t bar = api_bar;
+    if(bar >= l->n){
+        for(int k = 0; k < l->outputs; k++) out[k] = NAN;
+        return l->outputs;
+    }
+
+    out[0] = l->values[bar];
+    for(int k = 1; k < l->outputs; k++) out[k] = l->values[k * l->n + bar];
+
+    return l->outputs;
+}
+
+// fast path for non js callers. true if already computed. out gets every output
 bool ta_find(int indicator, const double *series, double *params, double *out){
     if(indicator < 0 || indicator >= indicator_count) return false;
     line *l = find_line(indicator, series, params);
     if(!l) return false;
-    *out = api_bar < l->n ? l->values[api_bar] : NAN;
+    line_values(l, out);
     return true;
 }
 
 // for non js callers. key = the series ptr itself
-double ta_value(int indicator, const double *series, size_t n, double *params, const char **err){
+void ta_value(int indicator, const double *series, size_t n, double *params, const char **err, double *out){
     line *l = find_line(indicator, series, params);
     if(!l) l = compute_line(indicator, series, series, n, params, err);
-    if(!l) return NAN;
-    return api_bar < l->n ? l->values[api_bar] : NAN;
+    if(l){
+        line_values(l, out);
+        return;
+    }
+    for(int k = 0; k < ta_outputs(indicator); k++) out[k] = NAN;
 }
 
 line *compute_line(int indicator, const void *key, const double *series, size_t n, double *params, const char **err){
-    double *values = malloc(sizeof(double) * n);
+    double *values = malloc(sizeof(double) * n * ta_outputs(indicator));
     if(!values){
         *err = "out of memory";
         return NULL;
@@ -182,6 +222,7 @@ line *compute_line(int indicator, const void *key, const double *series, size_t 
         .series = JS_UNDEFINED,
         .values = values,
         .n = n,
+        .outputs = ta_outputs(indicator),
     };
     memcpy(new_line.params, params, sizeof(new_line.params));
 
@@ -296,6 +337,34 @@ const char *atr(const double *in, size_t n, double *params, double *out){
         }else{
             out[i] = (out[i - 1] * (length - 1) + tr) / length;
         }
+    }
+    return NULL;
+}
+
+const char *bb(const double *in, size_t n, double *params, double *out){
+    if(params[0] < 1) return "length must be >= 1";
+    size_t length = (size_t)params[0];
+    double mult = params[1];
+    double *upper = out + n, *lower = out + 2 * n;
+
+    double sum = 0;
+    for(size_t i = 0; i < n; i++){
+        sum += in[i];
+        if(i >= length) sum -= in[i - length];
+        if(i + 1 < length){
+            out[i] = upper[i] = lower[i] = NAN;
+            continue;
+        }
+
+        double mean = sum / length;
+
+        double var = 0;
+        for(size_t j = i + 1 - length; j <= i; j++) var += (in[j] - mean) * (in[j] - mean);
+        double dev = mult * sqrt(var / length);
+
+        out[i] = mean;
+        upper[i] = mean + dev;
+        lower[i] = mean - dev;
     }
     return NULL;
 }

@@ -12,7 +12,7 @@ extern "C" {
 
 enum { ZB_TIME, ZB_OPEN, ZB_HIGH, ZB_LOW, ZB_CLOSE, ZB_VOLUME };
 //atr reads hlc itself
-enum { ZB_SMA, ZB_EMA, ZB_RSI, ZB_ATR };
+enum { ZB_SMA, ZB_EMA, ZB_RSI, ZB_ATR, ZB_BB };
 
 #define MAX_SWEEP_PARAMS 8
 
@@ -37,9 +37,11 @@ const double *zb_series(int col);
 const char *zb_error(void);
 
 double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3);
+void zb_ta_all(int indicator, const double *series, double *out, double p0, double p1, double p2, double p3);
 int zb_ta_count(void);
 const char *zb_ta_name(int i);
 bool zb_ta_bars(int i);
+int zb_ta_outputs(int i);
 
 double zb_param(const char *name, double def, double min, double max, double step);
 void zb_set_params(double *values);

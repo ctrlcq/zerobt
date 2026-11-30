@@ -76,28 +76,37 @@ const char *zb_error(void){
 }
 
 double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3){
+    double out[MAX_OUTPUTS];
+    // cached -> skip checks
+    double params[4] = {p0, p1, p2, p3};
+    if(series && ta_find(indicator, series, params, out)) return out[0];
+    zb_ta_all(indicator, series, out, p0, p1, p2, p3);
+    return out[0];
+}
+
+void zb_ta_all(int indicator, const double *series, double *out, double p0, double p1, double p2, double p3){
     // bar indicators (atr) take NULL
     if(!series) series = zb.data->c;
     // cached -> skip checks
     double params[4] = {p0, p1, p2, p3};
-    double v;
-    if(ta_find(indicator, series, params, &v)) return v;
+    if(ta_find(indicator, series, params, out)) return;
 
+    out[0] = NAN;
     if(indicator < 0 || indicator >= ta_count()){
         zb.error = "unknown indicator";
-        return NAN;
+        return;
     }
 
     // only data cols for now
     if(!is_column(series)){
         zb.error = "series must be a data column like close";
-        return NAN;
+        for(int k = 1; k < ta_outputs(indicator); k++) out[k] = NAN;
+        return;
     }
 
     const char *err = NULL;
-    v = ta_value(indicator, series, zb.data->length, params, &err);
+    ta_value(indicator, series, zb.data->length, params, &err, out);
     if(err) zb.error = err;
-    return v;
 }
 
 int zb_ta_count(void){
@@ -110,6 +119,10 @@ const char *zb_ta_name(int i){
 
 bool zb_ta_bars(int i){
     return ta_bars(i);
+}
+
+int zb_ta_outputs(int i){
+    return ta_outputs(i);
 }
 
 double zb_param(const char *name, double def, double min, double max, double step){

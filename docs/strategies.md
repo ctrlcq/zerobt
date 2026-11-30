@@ -133,6 +133,20 @@ An entry that needs more than the free margin (+ its taker fee) is rejected, so 
 | `ema(series, length)` | `ZB_EMA` | exponential, seeded with the SMA of the first `length` bars |
 | `rsi(series, length)` | `ZB_RSI` | 0–100, first value at bar `length` |
 | `atr(length)` | `ZB_ATR` | average true range, reads high/low/close itself. C: `zb_ta(ZB_ATR, NULL, 14, 0, 0, 0)` |
+| `bb(series, length, mult)` | `ZB_BB` | Bollinger bands: middle (SMA), upper, lower = middle ± mult × stdev |
+
+Indicators with more than one output (`bb`) return all of them (same order as Tradingview):
+
+```js
+const [mid, upper, lower] = bb(close, 20, 2);       // JS: array
+```
+```lua
+local mid, upper, lower = bb(close, 20, 2)          -- Lua: multiple returns
+```
+```c
+double b[3];                                         // C: zb_ta() gives only the first
+zb_ta_all(ZB_BB, close, b, 20, 2, 0, 0);
+```
 
 - Return the value at the current bar, so no lookahead is possible through them
 - Computed once over the whole series; every later call is a cached lookup

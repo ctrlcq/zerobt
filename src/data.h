@@ -17,3 +17,4 @@ int read_data(char *path, struct data *out);
 void free_data(struct data *d);
 int alloc_data(struct data *d, uint32_t count);
 int write_bin(const char *path, const struct data *d);
+struct data data_slice(const struct data *d, uint32_t from, uint32_t to);

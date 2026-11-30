@@ -144,6 +144,25 @@ Every `param()` call defines a dimension; every combination gets run.
 - Progress line on stderr for sweeps longer than 0.5 s
 - Results are identical for 1 vs N threads (checked)
 
+### Train / test split
+
+```sh
+zbt binance:BTCUSDT:1h:2023-01:2025-12 strat.lua --sweep --split 0.7
+```
+
+The sweep only sees the first 70% of the bars (train). The top 10 then get rerun on the last 30% (test), which they've never seen, each with a fresh account. If the train numbers are good and the test numbers arent then the params are overfit.
+
+```text
+train             | test
+  return%  sharpe |   return%    maxdd%  sharpe  trades          len
+  2371.12    4.72 |    636.89    -37.19    4.95   54196            2
+  1600.49    4.16 |   -100.04   -100.03   -4.26   12033            5
+```
+
+- Without `--sweep` it runs train and test once each and prints both.
+- Indicators start cold on the test bars (no warmup yet), so the first `len` bars of the test part have no signal.
+- `--out` only has the train stats for now.
+
 <details>
 <summary><b>Under the hood</b></summary>
 

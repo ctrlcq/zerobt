@@ -64,7 +64,7 @@ Requirements: gcc 16+, cmake, LuaJIT. More in [build](docs/build.md).
 
 ```sh
 zbt <data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]> [strategy] [--config file.json] [--balance n]
-    [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--sort stat] [--threads n] [--version]
+    [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--split 0.7] [--sort stat] [--threads n] [--version]
 zbt fetch binance SYMBOL INTERVAL FROM [TO] [--market spot|um] [--out file.bin]
 
 # example
@@ -82,6 +82,7 @@ The strategy is picked by extension: `.js` (QuickJS), `.lua` (LuaJIT), `.c`/`.cp
 | `--out file.json\|csv` | export results (see [results](docs/engine.md#results)) |
 | `--sweep` | run every combination of the strategy's `param()`s, print the top 10 |
 | `--sort stat` | stat to rank sweeps by (default `equity`) |
+| `--split 0.7` | train on the first 70% of bars, test on the rest (see [sweeps](docs/strategies.md#train--test-split)) |
 | `--threads n` | sweep threads (default: all hardware threads) |
 
 ## Writing a strategy

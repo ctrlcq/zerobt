@@ -41,6 +41,11 @@ struct job {
 } job;
 
 void *worker(void *arg);
+int load(struct data *d);
+void run_loaded(struct account *a);
+void unload(void);
+void run_test(struct data *test, int n, struct results *out);
+void print_row(struct results *s);
 int frontend(const char *path);
 void show_progress(double started);
 double now(void);
@@ -63,7 +68,25 @@ void run_strategy(struct data *d, struct account *account, const char *path){
     }
 }
 
-int run_sweep(struct data *d, const char *path, struct config *config, int threads, const char *sort, const char *out){
+// todo warm up indicators
+int run_split(struct data *d, const char *path, struct config *config, double split){
+    uint32_t cut = d->length * split;
+    struct data part[2] = { data_slice(d, 0, cut), data_slice(d, cut, d->length) };
+
+    printf("\n%-6s %8s %12s %9s %9s %7s %7s %7s %7s\n", "", "bars", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf");
+    for(int i = 0; i < 2; i++){
+        struct account a = init_account(config);
+        run_strategy(&part[i], &a, path);
+        struct results r = calculate_results(&a, &part[i]);
+        printf("%-6s %8u ", i ? "test" : "train", part[i].length);
+        print_row(&r);
+        printf("\n");
+        destroy_account(&a);
+    }
+    return 0;
+}
+
+int run_sweep(struct data *d, const char *path, struct config *config, int threads, const char *sort, const char *out, double split){
     job.sort = find_stat(sort);
     if(job.sort < 0){
         fprintf(stderr, "unknown --sort %s, one of:", sort);
@@ -72,10 +95,19 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
         return 1;
     }
 
+    // sweep on train only, top ones get rerun on test
+    struct data train = *d, test = {0};
+    if(split){
+        uint32_t cut = d->length * split;
+        train = data_slice(d, 0, cut);
+        test = data_slice(d, cut, d->length);
+        printf("train %u bars, test %u bars\n", train.length, test.length);
+    }
+
     // 1. one normal run, param() calls register what to sweep
     struct account first = init_account(config);
     zb_set_quiet(true);
-    run_strategy(d, &first, path);
+    run_strategy(&train, &first, path);
     zb_set_quiet(false);
     destroy_account(&first);
 
@@ -101,7 +133,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     if(threads > combos) threads = combos;
     printf("%ld combos on %d threads\n", combos, threads);
 
-    job.data = d;
+    job.data = &train;
     job.path = path;
     job.config = *config;
     job.frontend = frontend(path);
@@ -126,17 +158,28 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     // 4. display and sort best first
     qsort(job.results, combos, sizeof(result), by_stat);
 
-    printf("\nsorted by %s\n", sort);
-    printf("%12s %9s %9s %7s %7s %7s %7s", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf");
+    int top = combos < TOP ? combos : TOP;
+    struct results tested[TOP];
+    if(split) run_test(&test, top, tested);
+
+    printf("\nsorted by %s%s\n", sort, split ? " on train" : "");
+    if(split) printf("%-17s | %s\n", "train", "test");
+    if(split) printf("%9s %7s | %9s %9s %7s %7s", "return%", "sharpe", "return%", "maxdd%", "sharpe", "trades");
+    else printf("%12s %9s %9s %7s %7s %7s %7s", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf");
     for(int i = 0; i < sweep.count; i++) printf(" %12s", sweep.params[i].name);
     printf("\n");
 
     double values[MAX_SWEEP_PARAMS];
-    for(int r = 0; r < combos && r < TOP; r++){
+    for(int r = 0; r < top; r++){
         struct results *s = &job.results[r].stats;
         combo_values(job.results[r].combo, values);
-        printf("%12.2f %9.2f %9.2f %7.2f %7.0f %7.2f %7.2f",
-               s->equity, s->return_pct, s->max_dd_pct, s->sharpe, s->trades, s->win_rate, s->profit_factor);
+        if(split){
+            struct results *t = &tested[r];
+            printf("%9.2f %7.2f | %9.2f %9.2f %7.2f %7.0f",
+                   s->return_pct, s->sharpe, t->return_pct, t->max_dd_pct, t->sharpe, t->trades);
+        }else{
+            print_row(s);
+        }
         for(int i = 0; i < sweep.count; i++) printf(" %12g", values[i]);
         printf("\n");
     }
@@ -151,23 +194,13 @@ void *worker(void *arg){
     zb_set_quiet(true);
     zb_set_params(values);
 
-    int err;
-    switch(job.frontend){
-        case FRONTEND_LUA:    err = lua_load_strategy(job.data, job.path); break;
-        case FRONTEND_NATIVE: err = native_load_strategy(job.data, job.path); break;
-        default:              err = js_load_strategy(job.data, job.path); break;
-    }
-
+    int err = load(job.data);
     int c;
     while(!err && (c = atomic_fetch_add(&job.next, 1)) < job.combos){
         combo_values(c, values);
 
         struct account a = init_account(&job.config);
-        switch(job.frontend){
-            case FRONTEND_LUA:    lua_run_strategy(&a); break;
-            case FRONTEND_NATIVE: native_run_strategy(&a); break;
-            default:              js_run_strategy(&a); break;
-        }
+        run_loaded(&a);
         job.results[c] = (result){
             .stats = calculate_results(&a, job.data),
             .combo = c,
@@ -176,13 +209,61 @@ void *worker(void *arg){
         atomic_fetch_add(&job.done, 1);
     }
 
+    unload();
+    atomic_fetch_sub(&job.running, 1);
+    return NULL;
+}
+
+// top n combos again on the test bars
+void run_test(struct data *test, int n, struct results *out){
+    double values[MAX_SWEEP_PARAMS];
+    zb_set_quiet(true);
+    zb_set_params(values);
+
+    int err = load(test);
+    for(int r = 0; r < n; r++){
+        out[r] = (struct results){ .return_pct = NAN, .max_dd_pct = NAN, .sharpe = NAN };
+        if(err) continue;
+        combo_values(job.results[r].combo, values);
+        //fresh acc
+        struct account a = init_account(&job.config);
+        run_loaded(&a);
+        out[r] = calculate_results(&a, test);
+        destroy_account(&a);
+    }
+
+    unload();
+    zb_set_params(NULL);
+    zb_set_quiet(false);
+}
+
+int load(struct data *d){
+    switch(job.frontend){
+        case FRONTEND_LUA:    return lua_load_strategy(d, job.path);
+        case FRONTEND_NATIVE: return native_load_strategy(d, job.path);
+        default:              return js_load_strategy(d, job.path);
+    }
+}
+
+void run_loaded(struct account *a){
+    switch(job.frontend){
+        case FRONTEND_LUA:    lua_run_strategy(a); break;
+        case FRONTEND_NATIVE: native_run_strategy(a); break;
+        default:              js_run_strategy(a); break;
+    }
+}
+
+void unload(void){
     switch(job.frontend){
         case FRONTEND_LUA:    lua_free_strategy(); break;
         case FRONTEND_NATIVE: native_free_strategy(); break;
         default:              js_free_strategy(); break;
     }
-    atomic_fetch_sub(&job.running, 1);
-    return NULL;
+}
+
+void print_row(struct results *s){
+    printf("%12.2f %9.2f %9.2f %7.2f %7.0f %7.2f %7.2f",
+           s->equity, s->return_pct, s->max_dd_pct, s->sharpe, s->trades, s->win_rate, s->profit_factor);
 }
 
 void show_progress(double started){

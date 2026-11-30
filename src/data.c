@@ -76,6 +76,15 @@ int alloc_data(struct data *d, uint32_t count){
     return 0;
 }
 
+struct data data_slice(const struct data *d, uint32_t from, uint32_t to){
+    struct data s = *d;
+    s.buf = NULL;
+    s.length = to - from;
+    s.t += from; s.o += from; s.h += from;
+    s.l += from; s.c += from; s.v += from;
+    return s;
+}
+
 void free_data(struct data *d){
     free(d->buf);
     d->buf = NULL;

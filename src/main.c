@@ -32,7 +32,7 @@ int main(int argc, char* argv[]){
     const char *out_path = NULL;
     const char *sort = "equity";
     bool sweeping = false;
-    double start_balance = NAN, slippage = NAN, fee = NAN;
+    double start_balance = NAN, slippage = NAN, fee = NAN, split = 0;
     int threads = sysconf(_SC_NPROCESSORS_ONLN);
     int positional = 0;
     for(int i = 1; i < argc; i++){
@@ -53,6 +53,12 @@ int main(int argc, char* argv[]){
             sort = argv[++i];
         }else if(strcmp(argv[i], "--sweep") == 0){
             sweeping = true;
+        }else if(strcmp(argv[i], "--split") == 0 && i + 1 < argc){
+            split = atof(argv[++i]);
+            if(split <= 0 || split >= 1){
+                fprintf(stderr, "--split must be between 0 and 1 (like 0.7)\n");
+                return 1;
+            }
         }else if(strcmp(argv[i], "--threads") == 0 && i + 1 < argc){
             threads = atoi(argv[++i]);
         }else if(positional == 0){
@@ -64,7 +70,7 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--split 0.7] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
 
@@ -90,9 +96,16 @@ int main(int argc, char* argv[]){
     printf("read in %zums (%zuus) \n", (read-start)/1000, read-start);
 
     if(sweeping){
-        int err = run_sweep(&d, path, &config, threads, sort, out_path);
+        int err = run_sweep(&d, path, &config, threads, sort, out_path, split);
         uint64_t end = get_microseconds();
         printf("\nswept in %zums (%zuus) \n", (end-read)/1000, end-read);
+        free_data(&d);
+        destroy_account(&account);
+        return err;
+    }
+
+    if(split){
+        int err = run_split(&d, path, &config, split);
         free_data(&d);
         destroy_account(&account);
         return err;

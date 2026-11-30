@@ -14,7 +14,7 @@
 
 ## Planned
 
-- [ ] Sweeps: keep only the top N while running (constant memory), train/test split, random search for huge grids
+- [ ] Sweeps: keep only the top N while running (constant memory), indicator warmup for the `--split` test part, random search for huge grids
 - [ ] More order types (stop-limit, TIF), spread, tick/lot size, min notional, funding, isolated margin
 - [ ] Stats: Sortino, Calmar, max drawdown duration, avg bars held, monthly returns table
 - [ ] More indicators (RSI; MACD/Bollinger need multi-output support in `ta.c`)

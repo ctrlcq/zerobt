@@ -48,6 +48,7 @@ uint64_t attach_tp(struct account *, uint64_t order_id, uint64_t position_id, do
 void close_position_request(struct account *a, uint64_t id);
 void request_close(struct account *a, uint64_t id, uint8_t reason);
 bool margin_ok(uint8_t side, double qty, double price, order *self);
+static inline double free_margin(order *self);
 double margin(double qty, double price);
 
 void remove_at(position_list *l, int i);
@@ -557,7 +558,14 @@ bool margin_ok(uint8_t side, double qty, double price, order *self){
     if(side == SIDE_SHORT && !s->shortable) return false;
     if(unlimited) return true;
 
-    // 2. check margin used by other positions + pending entries
+    // 2. check room for this one + its fee
+    double fee = price * qty * state.taker / 100;
+    return free_margin(self) - margin(add, price) - fee >= 0;
+}
+
+// equity - margin used by open positions + pending entries (self skipped)
+static inline double free_margin(order *self){
+    struct account *a = state.account;
     double used = 0;
     for(int i = 0; i < a->open.len; i++) used += margin(a->open.items[i].remaining_qty, state.price);
     for(int i = 0; i < a->active.len; i++){
@@ -566,10 +574,11 @@ bool margin_ok(uint8_t side, double qty, double price, order *self){
         if(o->status != ORDER_STATUS_NEW && !can_fill(o)) continue;
         used += margin(o->qty - o->qty_filled, o->price);
     }
+    return a->equity - used;
+}
 
-    // 3. check room for this one + its fee
-    double fee = price * qty * state.taker / 100;
-    return a->equity - used - margin(add, price) - fee >= 0;
+double engine_free_margin(void){
+    return free_margin(NULL);
 }
 
 uint64_t buy_market(struct account *a, double qty, char *symbol){

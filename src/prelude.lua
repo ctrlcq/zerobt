@@ -15,6 +15,9 @@ typedef struct {
 } zb_pos;
 int zb_position_count(void);
 zb_pos zb_position(int i);
+double zb_equity(void);
+double zb_balance(void);
+double zb_free_margin(void);
 double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_sell_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_buy_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
@@ -56,6 +59,9 @@ function broker.sellMarket(qty, o) return C.zb_sell_market(qty, brackets(o)) end
 function broker.buyLimit(price, qty, o) return C.zb_buy_limit(price, qty, brackets(o)) end
 function broker.sellLimit(price, qty, o) return C.zb_sell_limit(price, qty, brackets(o)) end
 function broker.positionCount() return C.zb_position_count() end
+function broker.equity() return C.zb_equity() end
+function broker.balance() return C.zb_balance() end
+function broker.freeMargin() return C.zb_free_margin() end
 
 -- 1 indexed (:c)
 function broker.openPositions()

@@ -39,6 +39,7 @@ void maintenance_liquidates(void);
 void multiplier_pnl(void);
 void volume_partial_fills(void);
 void margin_at_fill(void);
+void account_access(void);
 
 int main(void){
     cfg = default_config();
@@ -63,6 +64,7 @@ int main(void){
     multiplier_pnl();
     volume_partial_fills();
     margin_at_fill();
+    account_access();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -391,6 +393,42 @@ void spot_no_short(void){
     check("no short: sell past long rejected", flip, 0);
     check("no short: selling the long ok", reduce > 0, 1);
     check("no short: flat", a.open.len, 0);
+    destroy_account(&a);
+}
+
+void account_access(void){
+    struct bars b = {0};
+    bar(&b, 100, 100, 100, 100);
+    bar(&b, 100, 110, 100, 110);
+    bar(&b, 110, 110, 110, 110);
+
+    struct config c = default_config();
+    c.balance = 1000;
+    c.symbol.market = MARKET_PERP;
+    c.symbol.initial = 10;
+    struct data d = as_data(&b);
+    struct account a = init_account(&c);
+    zb_init(&d, &a);
+    double before = -1, equity = -1, balance = -1, free = -1, reserved = -1;
+    for(int i = 0; i < b.n; i++){
+        zb_step(i);
+        if(i == 0){
+            before = zb_free_margin();
+            zb_buy_market(50, NAN, NAN, NAN, NAN);
+        }
+        if(i == 1){
+            equity = zb_equity();
+            balance = zb_balance();
+            free = zb_free_margin();
+            zb_buy_limit(90, 10, NAN, NAN, NAN, NAN);
+            reserved = zb_free_margin();
+        }
+    }
+    check("account: free margin = balance when flat", before, 1000);
+    check("account: equity marked at close", equity, 1500);
+    check("account: balance without unrealized", balance, 1000);
+    check("account: free = equity - 50 * 110 * 10%", free, 950);
+    check("account: pending limit reserves 10 * 90 * 10%", reserved, 860);
     destroy_account(&a);
 }
 

@@ -9,6 +9,9 @@ JSValue js_sell_market(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
 JSValue js_buy_limit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue js_sell_limit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue js_position_count(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue js_equity(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue js_balance(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue js_free_margin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue js_open_positions(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue js_close(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue js_flatten(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);

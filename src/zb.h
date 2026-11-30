@@ -54,6 +54,10 @@ typedef struct {
 int zb_position_count(void);
 zb_pos zb_position(int i);
 
+double zb_equity(void);
+double zb_balance(void);
+double zb_free_margin(void);
+
 double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_sell_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_buy_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);

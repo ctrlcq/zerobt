@@ -143,6 +143,9 @@ int js_load_strategy(struct data *d, const char *path){
     JS_SetPropertyStr(ctx, broker, "buyLimit", JS_NewCFunction(ctx, js_buy_limit, "buyLimit", 1));
     JS_SetPropertyStr(ctx, broker, "sellLimit", JS_NewCFunction(ctx, js_sell_limit, "sellLimit", 1));
     JS_SetPropertyStr(ctx, broker, "positionCount", JS_NewCFunction(ctx, js_position_count, "positionCount", 1));
+    JS_SetPropertyStr(ctx, broker, "equity", JS_NewCFunction(ctx, js_equity, "equity", 0));
+    JS_SetPropertyStr(ctx, broker, "balance", JS_NewCFunction(ctx, js_balance, "balance", 0));
+    JS_SetPropertyStr(ctx, broker, "freeMargin", JS_NewCFunction(ctx, js_free_margin, "freeMargin", 0));
     JS_SetPropertyStr(ctx, broker, "openPositions", JS_NewCFunction(ctx, js_open_positions, "openPositions", 0));
     JS_SetPropertyStr(ctx, broker, "close", JS_NewCFunction(ctx, js_close, "close", 1));
     JS_SetPropertyStr(ctx, broker, "flatten", JS_NewCFunction(ctx, js_flatten, "flatten", 1));

@@ -15,3 +15,4 @@ struct matching_engine {
 
 struct matching_engine matching_engine_init(struct account *account);
 void seek(struct account *a, uint64_t time, struct data *data, int idx);
+double engine_free_margin(void);

@@ -144,6 +144,18 @@ int zb_position_count(void){
     return zb.account->open.len;
 }
 
+double zb_equity(void){
+    return zb.account->equity;
+}
+
+double zb_balance(void){
+    return zb.account->balance;
+}
+
+double zb_free_margin(void){
+    return engine_free_margin();
+}
+
 double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_qty){
     uint64_t id = zb.account->buy_market(zb.account, qty);
     attach_brackets(id, SIDE_SHORT, sl, sl_qty, tp, tp_qty);

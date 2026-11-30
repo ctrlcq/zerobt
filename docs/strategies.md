@@ -108,6 +108,23 @@ SL/TP are optional: either a price or `{ price, qty }`. With no qty it covers th
 - **Lua:** 1-indexed list of `{ id, order_id, price, qty, unrealized, opened_at, side }` (side 0 = long, 1 = short)
 - **C:** `zb_position_count()` + `zb_position(i)` → `zb_pos` (same fields as Lua)
 
+**Account** (C: `zb_equity()` `zb_balance()` `zb_free_margin()`):
+
+| Call | |
+|---|---|
+| `broker.equity()` | balance + unrealized PnL, marked at this bar's close |
+| `broker.balance()` | cash after realized PnL and fees |
+| `broker.freeMargin()` | equity − margin of open positions and pending entries. Without `market` in the config there's no margin, so it's the equity |
+
+Size by the account instead of a fixed qty, so it grows and shrinks with your results:
+
+```js
+const half = broker.equity() * 0.5 / close[i];           // half the account, no leverage
+const levered = broker.freeMargin() * 0.9 * 10 / close[i]; // 90% of what's free, at 10x (perp)
+```
+
+An entry that needs more than the free margin (+ its taker fee) is rejected, so keep some room for the fee and for the price moving to the next open.
+
 **Indicators:** `sma(series, length)`, `ema(series, length)`
 - Return the value at the current bar, so no lookahead is possible through them
 - Computed once over the whole series; every later call is a cached lookup

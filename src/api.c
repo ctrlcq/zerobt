@@ -87,6 +87,18 @@ JSValue js_position_count(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_NewInt32(ctx, acct->open.len);
 }
 
+JSValue js_equity(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    return JS_NewFloat64(ctx, zb_equity());
+}
+
+JSValue js_balance(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    return JS_NewFloat64(ctx, zb_balance());
+}
+
+JSValue js_free_margin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    return JS_NewFloat64(ctx, zb_free_margin());
+}
+
 JSValue js_open_positions(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     struct account *acct = JS_GetContextOpaque(ctx);
     if(!acct) return JS_ThrowInternalError(ctx, "account is not available");

@@ -125,10 +125,19 @@ const levered = broker.freeMargin() * 0.9 * 10 / close[i]; // 90% of what's free
 
 An entry that needs more than the free margin (+ its taker fee) is rejected, so keep some room for the fee and for the price moving to the next open.
 
-**Indicators:** `sma(series, length)`, `ema(series, length)`
+**Indicators:**
+
+| Call | C | |
+|---|---|---|
+| `sma(series, length)` | `ZB_SMA` | simple moving average |
+| `ema(series, length)` | `ZB_EMA` | exponential, seeded with the SMA of the first `length` bars |
+| `rsi(series, length)` | `ZB_RSI` | 0–100, first value at bar `length` |
+| `atr(length)` | `ZB_ATR` | average true range, reads high/low/close itself. C: `zb_ta(ZB_ATR, NULL, 14, 0, 0, 0)` |
+
 - Return the value at the current bar, so no lookahead is possible through them
 - Computed once over the whole series; every later call is a cached lookup
-- EMA is seeded with the SMA of the first `length` bars (same as TradingView)
+- NaN until there are enough bars
+- RSI and ATR use Wilder's smoothing (`ta.rma`) seeded with an sma (like Tradingview). Checked against an independent python implementation on 300k bars (identical to 10 decimals, in JS, Lua and C)
 - Lua/C: the series has to be one of the data columns for now
 
 **Misc:**

@@ -17,6 +17,6 @@
 - [ ] Sweeps: keep only the top N while running (constant memory), indicator warmup for the `--split` test part, random search for huge grids
 - [ ] More order types (stop-limit, TIF), spread, tick/lot size, min notional, funding, isolated margin
 - [ ] Stats: Sortino, Calmar, max drawdown duration, avg bars held, monthly returns table
-- [ ] More indicators (RSI; MACD/Bollinger need multi-output support in `ta.c`)
+- [ ] More indicators (MACD/Bollinger need multi-output support in `ta.c`)
 - [ ] Engine perf (indicator handles instead of lookups, then `find_line` / `seek_ohlc`, etc.)
 - [ ] AUR package

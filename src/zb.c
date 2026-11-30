@@ -76,6 +76,8 @@ const char *zb_error(void){
 }
 
 double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3){
+    // bar indicators (atr) take NULL
+    if(!series) series = zb.data->c;
     // cached -> skip checks
     double params[4] = {p0, p1, p2, p3};
     double v;
@@ -104,6 +106,10 @@ int zb_ta_count(void){
 
 const char *zb_ta_name(int i){
     return ta_name(i);
+}
+
+bool zb_ta_bars(int i){
+    return ta_bars(i);
 }
 
 double zb_param(const char *name, double def, double min, double max, double step){

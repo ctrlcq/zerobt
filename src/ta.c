@@ -1,5 +1,6 @@
 #include "ta.h"
 #include "api.h"
+#include "zb.h"
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
@@ -22,6 +23,7 @@ typedef struct {
     indicator_fn fn;
     int param_count;
     const char *usage;
+    bool bars;
 } indicator;
 
 typedef struct {
@@ -37,6 +39,8 @@ typedef struct { line *items; int len, cap; } line_list;
 
 const char *sma(const double *in, size_t n, double *params, double *out);
 const char *ema(const double *in, size_t n, double *params, double *out);
+const char *rsi(const double *in, size_t n, double *params, double *out);
+const char *atr(const double *in, size_t n, double *params, double *out);
 
 line *find_line(int indicator, const void *key, double *params);
 line *compute_line(int indicator, const void *key, const double *series, size_t n, double *params, const char **err);
@@ -46,6 +50,8 @@ JSValue js_indicator(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 indicator indicators[] = {
     { .name = "sma", .fn = sma, .param_count = 1, .usage = "sma(series, length)" },
     { .name = "ema", .fn = ema, .param_count = 1, .usage = "ema(series, length)" },
+    { .name = "rsi", .fn = rsi, .param_count = 1, .usage = "rsi(series, length)" },
+    { .name = "atr", .fn = atr, .param_count = 1, .usage = "atr(length)", .bars = true },
 };
 int indicator_count = sizeof(indicators) / sizeof(indicators[0]);
 
@@ -63,6 +69,10 @@ int ta_count(void){
 
 const char *ta_name(int i){
     return indicators[i].name;
+}
+
+bool ta_bars(int i){
+    return indicators[i].bars;
 }
 
 void ta_register(JSContext *ctx, JSValue global){
@@ -85,15 +95,24 @@ void ta_cleanup(JSContext *ctx){
 
 JSValue js_indicator(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv, int magic){
     indicator *ind = &indicators[magic];
-    if(argc < 1 + ind->param_count) return JS_ThrowTypeError(ctx, "usage: %s", ind->usage);
+    int first = ind->bars ? 0 : 1;
+    if(argc < first + ind->param_count) return JS_ThrowTypeError(ctx, "usage: %s", ind->usage);
 
     double params[MAX_PARAMS] = {0};
     for(int i = 0; i < ind->param_count; i++){
-        if(JS_VALUE_GET_TAG(argv[1 + i]) == JS_TAG_INT){
-            params[i] = JS_VALUE_GET_INT(argv[1 + i]);
-        }else if(JS_ToFloat64(ctx, &params[i], argv[1 + i])){
+        if(JS_VALUE_GET_TAG(argv[first + i]) == JS_TAG_INT){
+            params[i] = JS_VALUE_GET_INT(argv[first + i]);
+        }else if(JS_ToFloat64(ctx, &params[i], argv[first + i])){
             return JS_EXCEPTION;
         }
+    }
+
+    if(ind->bars){
+        const char *err = NULL;
+        struct data *d = zb_data();
+        double v = ta_value(magic, d->c, d->length, params, &err);
+        if(err) return JS_ThrowRangeError(ctx, "%s: %s", ind->name, err);
+        return JS_NewFloat64(ctx, v);
     }
 
     if(JS_VALUE_GET_TAG(argv[0]) != JS_TAG_OBJECT)
@@ -225,3 +244,59 @@ const char *ema(const double *in, size_t n, double *params, double *out){
     }
     return NULL;
 }
+
+// wilder smoothing of the ups and downs
+const char *rsi(const double *in, size_t n, double *params, double *out){
+    if(params[0] < 1) return "length must be >= 1";
+    size_t length = (size_t)params[0];
+
+    double up = 0, down = 0;
+    for(size_t i = 0; i < n; i++){
+        out[i] = NAN;
+        if(i == 0) continue;
+        double change = in[i] - in[i - 1];
+        double u = change > 0 ? change : 0, d = change < 0 ? -change : 0;
+        if(i < length){
+            up += u;
+            down += d;
+            continue;
+        }
+        if(i == length){
+            up = (up + u) / length;
+            down = (down + d) / length;
+        }else{
+            up = (up * (length - 1) + u) / length;
+            down = (down * (length - 1) + d) / length;
+        }
+        out[i] = down == 0 ? 100 : up == 0 ? 0 : 100 - 100 / (1 + up / down);
+    }
+    return NULL;
+}
+
+const char *atr(const double *in, size_t n, double *params, double *out){
+    if(params[0] < 1) return "length must be >= 1";
+    size_t length = (size_t)params[0];
+    struct data *d = zb_data();
+    const double *h = d->h, *l = d->l;
+    in = d->c;
+
+    double sum = 0;
+    for(size_t i = 0; i < n; i++){
+        double tr = h[i] - l[i];
+        if(i){
+            double a = fabs(h[i] - in[i - 1]), b = fabs(l[i] - in[i - 1]);
+            if(a > tr) tr = a;
+            if(b > tr) tr = b;
+        }
+        if(i + 1 < length){
+            sum += tr;
+            out[i] = NAN;
+        }else if(i + 1 == length){
+            out[i] = (sum + tr) / length;
+        }else{
+            out[i] = (out[i - 1] * (length - 1) + tr) / length;
+        }
+    }
+    return NULL;
+}
+

@@ -7,6 +7,7 @@ const char *zb_error(void);
 double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3);
 int zb_ta_count(void);
 const char *zb_ta_name(int i);
+bool zb_ta_bars(int i);
 typedef struct {
     double id, order_id;
     double price, qty, unrealized;
@@ -75,13 +76,24 @@ function broker.flatten() C.zb_flatten() end
 -- one global per indicator
 for i = 0, C.zb_ta_count() - 1 do
     local id, name = i, ffi.string(C.zb_ta_name(i))
-    _G[name] = function(s, a, b, c, d)
-        local v = C.zb_ta(id, s, a or 0, b or 0, c or 0, d or 0)
-        if v ~= v then
-            local e = C.zb_error()
-            if e ~= nil then error(name .. ": " .. ffi.string(e), 2) end
+    local function fail()
+        local e = C.zb_error()
+        -- level 3 = the strat line that called the indicator
+        if e ~= nil then error(name .. ": " .. ffi.string(e), 3) end
+    end
+    if C.zb_ta_bars(i) then
+        -- bar indicators (atr) have no series arg
+        _G[name] = function(a, b, c, d)
+            local v = C.zb_ta(id, nil, a or 0, b or 0, c or 0, d or 0)
+            if v ~= v then fail() end
+            return v
         end
-        return v
+    else
+        _G[name] = function(s, a, b, c, d)
+            local v = C.zb_ta(id, s, a or 0, b or 0, c or 0, d or 0)
+            if v ~= v then fail() end
+            return v
+        end
     end
 end
 

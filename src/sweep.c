@@ -46,6 +46,9 @@ void run_loaded(struct account *a);
 void unload(void);
 void run_test(struct data *test, int n, struct results *out);
 void print_row(struct results *s);
+double deflated_sharpe(int combos, double *noise);
+double norm_cdf(double x);
+double norm_inv(double p);
 int frontend(const char *path);
 void show_progress(double started);
 double now(void);
@@ -184,6 +187,12 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
         printf("\n");
     }
 
+    double noise;
+    double dsr = deflated_sharpe(combos, &noise);
+    if(!isnan(dsr))
+        printf("\ndeflated sharpe %.2f  (P(real sharpe > 0) for the top one, best of %ld noise strats ≈ sharpe %.2f)\n",
+               dsr, combos, noise);
+
     int err = out ? write_sweep(out, combos) : 0;
     free(job.results);
     return err;
@@ -235,6 +244,47 @@ void run_test(struct data *test, int n, struct results *out){
     unload();
     zb_set_params(NULL);
     zb_set_quiet(false);
+}
+
+double deflated_sharpe(int combos, double *noise){
+    double bar_seconds = job.results[0].stats.bar_seconds;
+    if(combos < 2 || bar_seconds <= 0 || job.results[0].stats.equity == -INFINITY) return NAN;
+    double ann = sqrt(365 * 86400 / bar_seconds);
+
+    // 1. spread of the (per bar) sharpes over all combos
+    int n = 0;
+    double sum = 0, sq = 0;
+    for(int i = 0; i < combos; i++){
+        if(job.results[i].stats.equity == -INFINITY) continue;
+        double sr = job.results[i].stats.sharpe / ann;
+        sum += sr; sq += sr * sr; n++;
+    }
+    if(n < 2) return NAN;
+    double var = (sq - sum * sum / n) / (n - 1);
+    const double euler = 0.5772156649;
+    double sr0 = sqrt(var > 0 ? var : 0) * ((1 - euler) * norm_inv(1 - 1.0 / n) + euler * norm_inv(1 - 1.0 / (n * M_E)));
+    *noise = sr0 * ann;
+
+    // 2. psr of the top one with sr0 as the benchmark
+    struct results *top = &job.results[0].stats;
+    double sr = top->sharpe / ann;
+    double den = 1 - top->skew * sr + (top->kurt - 1) / 4 * sr * sr;
+    if(den <= 0) return NAN;
+    return norm_cdf((sr - sr0) * sqrt(job.data->length - 1.0) / sqrt(den));
+}
+
+double norm_cdf(double x){
+    return 0.5 * erfc(-x / M_SQRT2);
+}
+
+double norm_inv(double p){
+    double lo = -40, hi = 40;
+    for(int i = 0; i < 200; i++){
+        double mid = (lo + hi) / 2;
+        if(norm_cdf(mid) < p) lo = mid;
+        else hi = mid;
+    }
+    return (lo + hi) / 2;
 }
 
 int load(struct data *d){

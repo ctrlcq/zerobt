@@ -51,6 +51,7 @@ Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
 | Position qty | `starting_qty` = first fill, `total_qty` = everything added (both modes). Exports use `total_qty` |
 | Max drawdown | biggest drop from a running equity peak, per bar |
 | Sharpe | mean / std of per-bar equity returns, annualised with bars per year from the data's own average bar spacing (365 days, crypto), risk free 0 |
+| Skew / kurt | of the same per-bar returns as the Sharpe. Kurtosis isn't excess (normal = 3) |
 | Exposure | % of bars with an open position at the close |
 | Profit factor | gross wins / gross losses (`inf` with no losses) |
 | Histogram | range = 1st..99th percentile, outliers go in the outer rows, 0 is always a row edge |
@@ -60,7 +61,7 @@ Verified against an independent Python recompute from the exported JSON (`max_dd
 </details>
 
 **Stat names** (for `--sort` and exports):
-`equity` `balance` `profit` `return_pct` `max_dd` `max_dd_pct` `sharpe` `bar_seconds` `exposure_pct` `fills` `fees` `trades` `wins` `win_rate` `avg_win` `avg_loss` `profit_factor` `best` `worst` `open_positions` `unrealized`
+`equity` `balance` `profit` `return_pct` `max_dd` `max_dd_pct` `sharpe` `bar_seconds` `exposure_pct` `skew` `kurt` `fills` `fees` `trades` `wins` `win_rate` `avg_win` `avg_loss` `profit_factor` `best` `worst` `open_positions` `unrealized`
 
 **Export:**
 - `--out run.json` -> `stats`, `trades` (id, side, opened/closed at, qty, entry, exit, pnl, reason) and `equity` per bar. `inf`/`nan` become `null`

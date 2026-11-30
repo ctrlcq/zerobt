@@ -9,6 +9,7 @@ struct results {
     double equity, balance, profit, return_pct;
     double max_dd, max_dd_pct;
     double sharpe, bar_seconds, exposure_pct;
+    double skew, kurt;
     double fills, fees;
     double trades, wins, win_rate;
     double avg_win, avg_loss, profit_factor;

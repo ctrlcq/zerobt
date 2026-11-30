@@ -163,6 +163,18 @@ train             | test
 - Indicators start cold on the test bars (no warmup yet), so the first `len` bars of the test part have no signal.
 - `--out` only has the train stats for now.
 
+### Deflated Sharpe
+
+```text
+deflated sharpe 0.98  (P(real sharpe > 0) for the top one, best of 199 noise strats ≈ sharpe 3.55)
+```
+
+Printed under every sweep. If you run 199 strategies with no edge at all, the best of them will still probably show a decent Sharpe, just by luck. The "noise" number is roughly how high that lucky best would be, based on how spread out your combos' Sharpes are. The deflated Sharpe is the probability that the top combo's real Sharpe is above 0 once you account for that, its fat tails and skew (`skew`, `kurt` stats), and how many bars it ran on ([Bailey & López de Prado, 2014](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551)).
+
+- Above ~0.95 means it's probably not just the luck of picking the best. Below means don't trust it.
+- It only knows about this sweep. If you've already tried 10 other ideas, the real number of trials is higher and the real DSR is lower
+- With `--split` it's computed on the train part (where the picking happened)
+
 <details>
 <summary><b>Under the hood</b></summary>
 

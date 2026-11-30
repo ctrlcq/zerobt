@@ -11,7 +11,7 @@
 
 const struct stat_field stat_fields[] = {
     STAT(equity), STAT(balance), STAT(profit), STAT(return_pct),
-    STAT(max_dd), STAT(max_dd_pct), STAT(sharpe), STAT(bar_seconds), STAT(exposure_pct),
+    STAT(max_dd), STAT(max_dd_pct), STAT(sharpe), STAT(bar_seconds), STAT(exposure_pct), STAT(skew), STAT(kurt),
     STAT(fills), STAT(fees), STAT(trades), STAT(wins), STAT(win_rate),
     STAT(avg_win), STAT(avg_loss), STAT(profit_factor), STAT(best), STAT(worst),
     STAT(open_positions), STAT(unrealized),
@@ -47,7 +47,7 @@ struct results calculate_results(struct account *acc, struct data *d){
     // 1. drawdown + sharpe
     double *e = acc->equity_history;
     int n = acc->equity_history_length;
-    double peak = acc->start_balance, sum = 0, sq = 0;
+    double peak = acc->start_balance, sum = 0, sq = 0, cu = 0, qu = 0;
     int k = 0;
     for(int i = 0; i < n; i++){
         if(e[i] > peak) peak = e[i];
@@ -58,8 +58,11 @@ struct results calculate_results(struct account *acc, struct data *d){
         double prev = i ? e[i - 1] : acc->start_balance;
         if(prev <= 0) continue;
         double ret = e[i] / prev - 1;
+        double r2 = ret * ret;
         sum += ret;
-        sq += ret * ret;
+        sq += r2;
+        cu += r2 * ret;
+        qu += r2 * r2;
         k++;
     }
     if(k > 1 && n > 1 && n <= (int)d->length){
@@ -67,6 +70,14 @@ struct results calculate_results(struct account *acc, struct data *d){
         r.bar_seconds = (d->t[n - 1] - d->t[0]) / (n - 1);
         // crypto -> 365 days, risk free 0 (todo)
         if(var > 0 && r.bar_seconds > 0) r.sharpe = mean / sqrt(var) * sqrt(365 * 86400 / r.bar_seconds);
+
+        double m2 = mean * mean;
+        double m3 = cu / k - 3 * mean * sq / k + 2 * m2 * mean;
+        double m4 = qu / k - 4 * mean * cu / k + 6 * m2 * sq / k - 3 * m2 * m2;
+        if(var > 0){
+            r.skew = m3 / (var * sqrt(var));
+            r.kurt = m4 / (var * var);
+        }
     }
     r.exposure_pct = n ? 100.0 * acc->bars_in_market / n : 0;
 

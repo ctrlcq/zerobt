@@ -1,6 +1,14 @@
 {
-  "balance": 100000,
+  "balance": 10000,
   "symbols": {
-    "BTCUSDT": { "maker": 0, "taker": 0, "slippage": 0 }
+    "BTCUSDT": {
+      "market": "perp",
+      "leverage": 10,
+      "maintenance": 0.4,
+      "maker": 0.02,
+      "taker": 0.05,
+      "slippage": 0.005,
+      "volume_pct": 10
+    }
   }
 }

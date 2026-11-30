@@ -26,6 +26,13 @@ typedef struct {
     int combo;
 } result;
 
+// walk fwd
+struct oos {
+    double scale, peak, max_dd_pct;
+    double sum, sq, trades, bar_seconds;
+    int n;
+};
+
 // shared by all threads and read only except atomics
 struct job {
     struct data *data;
@@ -47,7 +54,11 @@ void *worker(void *arg);
 int load(struct data *d);
 void run_loaded(struct account *a);
 void unload(void);
-void run_test(struct data *test, int n, struct results *out);
+void run_test(struct data *test, int n, struct results *out, struct oos *oos);
+void chain(struct oos *o, struct account *a, struct results *r);
+int check_sort(const char *sort);
+int sweep_combos(struct data *train, const char *path, struct config *config, int threads, int blocks, bool verbose);
+void print_date(double t);
 void print_row(struct results *s);
 double deflated_sharpe(int combos, double *noise);
 double norm_cdf(double x);
@@ -96,34 +107,27 @@ int run_split(struct data *d, const char *path, struct config *config, double sp
     return 0;
 }
 
-int run_sweep(struct data *d, const char *path, struct config *config, int threads, const char *sort, const char *out, double split, int blocks){
+int check_sort(const char *sort){
     job.sort = find_stat(sort);
-    if(job.sort < 0){
-        fprintf(stderr, "unknown --sort %s, one of:", sort);
-        for(int i = 0; i < stat_count; i++) fprintf(stderr, " %s", stat_fields[i].name);
-        fprintf(stderr, "\n");
-        return 1;
-    }
+    if(job.sort >= 0) return 0;
+    fprintf(stderr, "unknown --sort %s, one of:", sort);
+    for(int i = 0; i < stat_count; i++) fprintf(stderr, " %s", stat_fields[i].name);
+    fprintf(stderr, "\n");
+    return 1;
+}
 
-    // sweep on train only, top ones get rerun on test
-    struct data train = *d, test = {0};
-    if(split){
-        uint32_t cut = d->length * split;
-        train = data_slice(d, 0, cut);
-        test = data_slice(d, cut, d->length);
-        printf("train %u bars, test %u bars\n", train.length, test.length);
-    }
-
+int sweep_combos(struct data *train, const char *path, struct config *config, int threads, int blocks, bool verbose){
     // 1. one normal run, param() calls register what to sweep
-    struct account first = init_account(config);
-    zb_set_quiet(true);
-    run_strategy(&train, &first, path);
-    zb_set_quiet(false);
-    destroy_account(&first);
-
+    if(sweep.count == 0){
+        struct account first = init_account(config);
+        zb_set_quiet(true);
+        run_strategy(train, &first, path);
+        zb_set_quiet(false);
+        destroy_account(&first);
+    }
     if(sweep.count == 0){
         fprintf(stderr, "%s has no param() calls, nothing to sweep\n", path);
-        return 1;
+        return 0;
     }
 
     // 2. every combo of every param
@@ -132,18 +136,18 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
         struct param *p = &sweep.params[i];
         job.counts[i] = (int)floor((p->max - p->min) / p->step + 1e-9) + 1;
         combos *= job.counts[i];
-        printf("param %-12s %g -> %g step %g (%d values)\n", p->name, p->min, p->max, p->step, job.counts[i]);
+        if(verbose) printf("param %-12s %g -> %g step %g (%d values)\n", p->name, p->min, p->max, p->step, job.counts[i]);
         if(combos > MAX_COMBOS){
             fprintf(stderr, "too many combos (> %d), use bigger steps\n", MAX_COMBOS);
-            return 1;
+            return 0;
         }
     }
     if(threads < 1) threads = 1;
     if(threads > MAX_THREADS) threads = MAX_THREADS;
     if(threads > combos) threads = combos;
-    printf("%ld combos on %d threads\n", combos, threads);
+    if(verbose) printf("%ld combos on %d threads\n", combos, threads);
 
-    job.data = &train;
+    job.data = train;
     job.path = path;
     job.config = *config;
     job.frontend = frontend(path);
@@ -156,7 +160,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     atomic_store(&job.running, threads);
     if(!job.results || (blocks && !job.blocks)){
         fprintf(stderr, "out of memory\n");
-        return 1;
+        return 0;
     }
     // -inf = didnt run (strat failed to load)
     for(int i = 0; i < combos; i++) job.results[i] = (result){ .stats.equity = -INFINITY, .combo = i };
@@ -167,12 +171,28 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     show_progress(now());
     for(int i = 0; i < threads; i++) pthread_join(tids[i], NULL);
 
-    // 4. display and sort best first
     qsort(job.results, combos, sizeof(result), by_stat);
+    return combos;
+}
 
+int run_sweep(struct data *d, const char *path, struct config *config, int threads, const char *sort, const char *out, double split, int blocks){
+    if(check_sort(sort)) return 1;
+
+    struct data train = *d, test = {0};
+    if(split){
+        uint32_t cut = d->length * split;
+        train = data_slice(d, 0, cut);
+        test = data_slice(d, cut, d->length);
+        printf("train %u bars, test %u bars\n", train.length, test.length);
+    }
+
+    int combos = sweep_combos(&train, path, config, threads, blocks, true);
+    if(!combos) return 1;
+
+    // 4. display best first
     int top = combos < TOP ? combos : TOP;
     struct results tested[TOP];
-    if(split) run_test(&test, top, tested);
+    if(split) run_test(&test, top, tested, NULL);
 
     printf("\nsorted by %s%s\n", sort, split ? " on train" : "");
     if(split) printf("%-17s | %s\n", "train", "test");
@@ -199,7 +219,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     double noise = NAN;
     double dsr = deflated_sharpe(combos, &noise);
     if(!isnan(dsr))
-        printf("\ndeflated sharpe %.2f  (P(real sharpe > 0) for the top one, best of %ld noise strats ≈ sharpe %.2f)\n",
+        printf("\ndeflated sharpe %.2f  (P(real sharpe > 0) for the top one, best of %d noise strats ≈ sharpe %.2f)\n",
                dsr, combos, noise);
 
     int splits;
@@ -215,6 +235,63 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     free(job.results);
     free(job.blocks);
     return err;
+}
+
+// walk forward (anchored)
+int run_walk(struct data *d, const char *path, struct config *config, int threads, const char *sort, int steps){
+    if(check_sort(sort)) return 1;
+    uint32_t size = d->length / (steps + 1);
+    if(size < 2){
+        fprintf(stderr, "too few bars for --walk %d\n", steps);
+        return 1;
+    }
+
+    struct oos oos = { .scale = 1, .peak = 1 };
+    double values[MAX_SWEEP_PARAMS];
+    int won = 0;
+    for(int k = 1; k <= steps; k++){
+        struct data train = data_slice(d, 0, k * size);
+        struct data test = data_slice(d, k * size, k == steps ? d->length : (k + 1) * size);
+        if(!sweep_combos(&train, path, config, threads, 0, k == 1)) return 1;
+        if(job.results[0].stats.equity == -INFINITY){
+            free(job.results);
+            return 1;
+        }
+
+        if(k == 1){
+            printf("\nsorted by %s, best on train trades the next part\n", sort);
+            printf("%-28s | %-17s | %s\n", "", "train (best)", "test");
+            printf("%4s %-23s | %9s %7s | %9s %9s %7s %7s", "step", "test", "return%", "sharpe", "return%", "maxdd%", "sharpe", "trades");
+            for(int i = 0; i < sweep.count; i++) printf(" %12s", sweep.params[i].name);
+            printf("\n");
+        }
+
+        struct results t;
+        run_test(&test, 1, &t, &oos);
+        if(t.return_pct > 0) won++;
+
+        struct results *s = &job.results[0].stats;
+        combo_values(job.results[0].combo, values);
+
+        printf("%4d ", k);
+        print_date(test.t[0]);
+        printf(" - ");
+        print_date(test.t[test.length - 1]);
+        printf(" | %9.2f %7.2f | %9.2f %9.2f %7.2f %7.0f", s->return_pct, s->sharpe, t.return_pct, t.max_dd_pct, t.sharpe, t.trades);
+        for(int i = 0; i < sweep.count; i++) printf(" %12g", values[i]);
+        printf("\n");
+
+        free(job.results);
+        job.results = NULL;
+    }
+
+    double mean = oos.n ? oos.sum / oos.n : 0, var = oos.n ? oos.sq / oos.n - mean * mean : 0;
+    double sharpe = var > 0 && oos.bar_seconds > 0 ? mean / sqrt(var) * sqrt(365 * 86400 / oos.bar_seconds) : 0;
+
+    printf("%4s %-23s | %17s | %9.2f %9.2f %7.2f %7.0f\n", "all", "(test parts chained)", "", (oos.scale - 1) * 100, oos.max_dd_pct, sharpe, oos.trades);
+    printf("\n%d/%d test parts profitable. only the test columns are out of sample\n", won, steps);
+
+    return 0;
 }
 
 void *worker(void *arg){
@@ -243,8 +320,8 @@ void *worker(void *arg){
     return NULL;
 }
 
-// top n combos again on the test bars
-void run_test(struct data *test, int n, struct results *out){
+// top n combos again on the test bars. oos != NULL -> the top one's equity gets chained onto it
+void run_test(struct data *test, int n, struct results *out, struct oos *oos){
     double values[MAX_SWEEP_PARAMS];
     zb_set_quiet(true);
     zb_set_params(values);
@@ -258,12 +335,46 @@ void run_test(struct data *test, int n, struct results *out){
         struct account a = init_account(&job.config);
         run_loaded(&a);
         out[r] = calculate_results(&a, test);
+        if(oos && r == 0) chain(oos, &a, &out[r]);
         destroy_account(&a);
     }
 
     unload();
     zb_set_params(NULL);
     zb_set_quiet(false);
+}
+
+// appends a test part's equity (fresh account) scaled to where the chain is
+void chain(struct oos *o, struct account *a, struct results *r){
+    double *equity = a->equity_history;
+    double start_balance = a->start_balance;
+
+    int n = a->equity_history_length;
+    if(start_balance <= 0 || n == 0) return;
+
+    for(int i = 0; i < n; i++){
+        double prev = i ? equity[i - 1] : start_balance;
+        if(prev > 0){
+            double ret = equity[i] / prev - 1;
+            o->sum += ret;
+            o->sq += ret * ret;
+            o->n++;
+        }
+        double v = o->scale * equity[i] / start_balance;
+        if(v > o->peak) o->peak = v;
+        if(o->peak > 0 && (v - o->peak) / o->peak * 100 < o->max_dd_pct) o->max_dd_pct = (v - o->peak) / o->peak * 100;
+    }
+    // broke = stays broke
+    o->scale *= equity[n - 1] > 0 ? equity[n - 1] / start_balance : 0;
+    o->trades += r->trades;
+    if(r->bar_seconds > 0) o->bar_seconds = r->bar_seconds;
+}
+
+void print_date(double t){
+    time_t s = (time_t)t;
+    char buf[16];
+    strftime(buf, sizeof buf, "%Y-%m-%d", gmtime(&s));
+    printf("%s", buf);
 }
 
 double deflated_sharpe(int combos, double *noise){

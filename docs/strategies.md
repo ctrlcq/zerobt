@@ -217,6 +217,35 @@ train             | test
 - Indicators on the data columns are warmed up on the train bars, so on the test part they have the same values as in a run over all the bars (your own arrays only cover the test bars, so they start cold). Your strategy, the account and the stats only see the test bars.
 - `--out` only has the train stats for now.
 
+### Walk-forward
+
+```sh
+zbt btc.bin strat.lua --sweep --walk 4
+```
+
+One `--split` tests one cut, which might've been a lucky period. Walk-forward does what you'd do live, a few times in a row: pick params on everything you have so far, trade them on the next part, repeat.
+
+1. Cut the bars into 5 equal parts (`--walk 4` = 4 steps)
+2. Step 1 sweeps part 1 and trades part 2 with the best combo, step 2 sweeps parts 1-2 and trades part 3, and so on (the train part grows, "anchored")
+3. The test parts are chained into one curve, as if you'd rolled the money over
+
+```text
+                             | train (best)      | test
+step test                    |   return%  sharpe |   return%    maxdd%  sharpe  trades          len
+   1 2026-05-12 - 2026-06-23 |    148.90    7.53 |    -25.68    -59.09   -0.29   11016            2
+   2 2026-06-23 - 2026-08-04 |    123.13    4.02 |     55.12    -30.53    3.09   10888            2
+   3 2026-08-04 - 2026-09-14 |    178.25    3.70 |    172.18    -18.88    9.61   10674            2
+   4 2026-09-14 - 2026-10-26 |    350.43    4.35 |    286.46    -18.50   11.19   10531            2
+ all (test parts chained)    |                   |   1112.63    -67.08    4.37   43109
+
+3/4 test parts profitable. only the test columns are out of sample
+```
+
+- The `all` row is really the numbers to look at. Every bar in it was traded with params picked without seeing it
+- Params that jump around from step to step mean there's no stable best (just noise). Same params every step (like here) is a good sign.
+- Each test part starts with a fresh account (positions don't carry over) and warm indicators
+- Picks by `--sort`. Doesn't combine with `--split`, `--pbo`, `--out` or `--html` yet
+
 ### Deflated Sharpe
 
 ```text

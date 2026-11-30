@@ -34,7 +34,7 @@ int main(int argc, char* argv[]){
     const char *sort = "equity";
     bool sweeping = false;
     double start_balance = NAN, slippage = NAN, fee = NAN, split = 0;
-    int threads = sysconf(_SC_NPROCESSORS_ONLN), pbo = 0;
+    int threads = sysconf(_SC_NPROCESSORS_ONLN), pbo = 0, walk = 0;
     int positional = 0;
     for(int i = 1; i < argc; i++){
         if(strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0){
@@ -68,6 +68,12 @@ int main(int argc, char* argv[]){
                 fprintf(stderr, "--pbo must be an even number of blocks from 2 to 16 (like 16)\n");
                 return 1;
             }
+        }else if(strcmp(argv[i], "--walk") == 0 && i + 1 < argc){
+            walk = atoi(argv[++i]);
+            if(walk < 1){
+                fprintf(stderr, "--walk must be at least 1 step (like 5)\n");
+                return 1;
+            }
         }else if(strcmp(argv[i], "--threads") == 0 && i + 1 < argc){
             threads = atoi(argv[++i]);
         }else if(positional == 0){
@@ -79,11 +85,15 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--sweep] [--split 0.7] [--pbo 16] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
     if(pbo && !sweeping){
         fprintf(stderr, "--pbo needs --sweep\n");
+        return 1;
+    }
+    if(walk && (!sweeping || split || pbo || out_path || report.path)){
+        fprintf(stderr, "--walk needs --sweep and doesn't work with --split, --pbo, --out or --html yet\n");
         return 1;
     }
     if(report.path && split && !sweeping){
@@ -115,7 +125,8 @@ int main(int argc, char* argv[]){
     printf("read in %zums (%zuus) \n", (read-start)/1000, read-start);
 
     if(sweeping){
-        int err = run_sweep(&d, path, &config, threads, sort, out_path, split, pbo);
+        int err = walk ? run_walk(&d, path, &config, threads, sort, walk)
+                       : run_sweep(&d, path, &config, threads, sort, out_path, split, pbo);
         uint64_t end = get_microseconds();
         printf("\nswept in %zums (%zuus) \n", (end-read)/1000, end-read);
         free_data(&d);

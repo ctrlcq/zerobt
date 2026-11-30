@@ -152,7 +152,21 @@ zb_ta_all(ZB_BB, close, b, 20, 2, 0, 0);
 - Computed once over the whole series; every later call is a cached lookup
 - NaN until there are enough bars
 - RSI and ATR use Wilder's smoothing (`ta.rma`) seeded with an sma (like Tradingview). Checked against an independent python implementation on 300k bars (identical to 10 decimals, in JS, Lua and C)
-- Lua/C: the series has to be one of the data columns for now
+- The series can be your own array too, as long as it has one value per bar and is filled **before** the first call (it's read whole then, so values you write later are never seen):
+
+```js
+const hl2 = new Float64Array(close.length);           // JS
+for (let i = 0; i < close.length; i++) hl2[i] = (high[i] + low[i]) / 2;
+```
+```lua
+local hl2 = require("ffi").new("double[?]", bars)      -- Lua: an ffi array, not a table
+for i = 0, bars - 1 do hl2[i] = (high[i] + low[i]) / 2 end
+```
+```c
+hl2 = malloc(sizeof(double) * zb_bars());              // C: in init(), zb_bars() values
+```
+
+Then `sma(hl2, 10)` like any column. Value `j` may only use bars `<= j`, or the lookahead goes into the indicator.
 
 **Misc:**
 - `param(name, default, min, max, step)` → the default in a normal run, the combo's value in `--sweep`

@@ -83,10 +83,15 @@ for i = 0, C.zb_ta_count() - 1 do
         -- level 3 = the strat line that called the indicator
         if e ~= nil then error(name .. ": " .. ffi.string(e), 3) end
     end
+    -- tables / nil would reach c as a bad ptr or NULL (= close)
+    local function bad(s)
+        error(name .. ": series must be an array like close or ffi.new(\"double[?]\", bars), got " .. type(s), 3)
+    end
     if C.zb_ta_outputs(i) > 1 then
         -- multiple returns
         local out = ffi.new("double[4]")
         _G[name] = function(s, a, b, c, d)
+            if type(s) ~= "cdata" then bad(s) end
             C.zb_ta_all(id, s, out, a or 0, b or 0, c or 0, d or 0)
             if out[0] ~= out[0] then fail() end
             return out[0], out[1], out[2], out[3]
@@ -100,6 +105,7 @@ for i = 0, C.zb_ta_count() - 1 do
         end
     else
         _G[name] = function(s, a, b, c, d)
+            if type(s) ~= "cdata" then bad(s) end
             local v = C.zb_ta(id, s, a or 0, b or 0, c or 0, d or 0)
             if v ~= v then fail() end
             return v

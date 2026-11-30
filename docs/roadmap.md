@@ -8,7 +8,7 @@
 - JS and Lua/C `openPositions` have different fields (JS has more)
 - Hedging mode not selectable from JS/Lua/CLI
 - Sweeps keep every result in memory (~150 bytes each, so 10M combos ≈ 1.5 GB, `--pbo 16` adds ~400 bytes each); 10M combination cap
-- Lua/C indicators only work on the data columns, not your own arrays
+- Indicators on your own arrays need the whole array up front, so no indicator of an indicator (`sma(rsi)`) yet
 - Linux only for now (`dlopen`, `/tmp`, `pkg-config`)
 - Margin: no isolated margin, funding, borrow fees or tiered maintenance yet
 

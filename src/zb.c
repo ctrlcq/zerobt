@@ -20,7 +20,6 @@ _Thread_local struct zb {
 // filled by the first run and read only after that
 struct sweep sweep;
 
-bool is_column(const double *series);
 int find_param(const char *name);
 void attach_brackets(uint64_t id, uint8_t side, double sl, double sl_qty, double tp, double tp_qty);
 
@@ -97,13 +96,7 @@ void zb_ta_all(int indicator, const double *series, double *out, double p0, doub
         return;
     }
 
-    // only data cols for now
-    if(!is_column(series)){
-        zb.error = "series must be a data column like close";
-        for(int k = 1; k < ta_outputs(indicator); k++) out[k] = NAN;
-        return;
-    }
-
+    // any array of zb_bars() values, read on the first call
     const char *err = NULL;
     ta_value(indicator, series, zb.data->length, params, &err, out);
     if(err) zb.error = err;
@@ -231,10 +224,4 @@ void zb_flatten(void){
     // backwards for swap removes
     for(int i = a->open.len - 1; i >= 0; i--)
         a->close_position(a, a->open.items[i].id);
-}
-
-bool is_column(const double *series){
-    struct data *d = zb.data;
-    return series == d->t || series == d->o || series == d->h
-        || series == d->l || series == d->c || series == d->v;
 }

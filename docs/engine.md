@@ -76,6 +76,20 @@ Verified against an independent Python recompute from the exported JSON (`max_dd
 - `--out trades.csv` -> just the trade list
 - `reason` is how the trade closed: `order`, `market`, `manual`, `stop_loss`, `take_profit` or `liquidated`. The results also show a `liquidated` line when it happened
 
+## HTML report
+
+```sh
+zbt binance:BTCUSDT:1h:2023-01:2026-10 strat.lua --config cfg.json --html report.html
+zbt binance:BTCUSDT:1h:2023-01:2026-10 strat.lua --sweep --split 0.7 --pbo 16 --html sweep.html
+```
+
+One `.html` file with everything you need inside.
+
+- **Run:** stat tiles, the warnings, equity vs buy & hold (log scale toggle) with drawdown under it, trade PnL histogram, monthly returns, all stats, and the trade list.
+- **Sweep:** combos / best / deflated Sharpe / PBO with a verdict each, then a stat-by-param chart (1 param) or a parameter heatmap. Equity, return, Sharpe and PF are colored around break-even so losing combos are red. Then a sortable combo table (with the test columns for `--split`), and the top combo rerun over all bars with the full run report. With `--split` the test part is shaded
+- Size stays small on any data: the equity curve is cut to ~4000 points (each bucket's min and max, so drawdowns stay exact), the trade list to the last 10,000 (the histogram still uses all of them), the combo table to the best 50,000
+- The page is `src/report.html`, embedded into the binary with `#embed`; the C side only writes the data into it.
+
 ## Data format
 
 **JSON:** `{ "candles": [[time, open, high, low, close, volume], ...] }`

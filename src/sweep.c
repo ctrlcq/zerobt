@@ -4,6 +4,7 @@
 #include "lua_run.h"
 #include "native.h"
 #include "results.h"
+#include "report.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -61,6 +62,7 @@ double now(void);
 void combo_values(int combo, double *values);
 int by_stat(const void *a, const void *b);
 int write_sweep(const char *out, int combos);
+int sweep_report(struct data *full, struct results *tested, int top, double *info, const char *sort);
 
 int frontend(const char *path){
     size_t len = strlen(path);
@@ -195,7 +197,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
         printf("\n");
     }
 
-    double noise;
+    double noise = NAN;
     double dsr = deflated_sharpe(combos, &noise);
     if(!isnan(dsr))
         printf("\ndeflated sharpe %.2f  (P(real sharpe > 0) for the top one, best of %ld noise strats ≈ sharpe %.2f)\n",
@@ -208,7 +210,9 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
                p, p * 100, splits);
     if(job.results[0].stats.equity != -INFINITY) print_warnings(&job.results[0].stats, config->symbol.market, "top one: ");
 
-    int err = out ? write_sweep(out, combos) : 0;
+    double info[] = { split, dsr, noise, p, blocks ? splits : 0 };
+    int err = report.path ? sweep_report(d, tested, top, info, sort) : 0;
+    if(out) err |= write_sweep(out, combos);
     free(job.results);
     free(job.blocks);
     return err;
@@ -459,6 +463,86 @@ int by_stat(const void *a, const void *b){
 
     double ea = stat(ra, job.sort), eb = stat(rb, job.sort);
     return (ea < eb) - (ea > eb);
+}
+
+int sweep_report(struct data *full, struct results *tested, int top, double *info, const char *sort){
+    const char *cols[] = { "return_pct", "max_dd_pct", "sharpe", "trades", "win_rate", "profit_factor",
+                           "breakeven_fee", "avg_trade_pct", "equity", sort };
+    int ncols = sizeof cols / sizeof cols[0], stats[16];
+    for(int i = 0; i < ncols; i++) stats[i] = find_stat(cols[i]);
+
+    FILE *f = report_open(full, &job.config);
+    if(!f) return 1;
+
+    fprintf(f, ", \"sweep\": {\"sort\": ");
+    json_str(f, sort);
+
+    const char *keys[] = { "split", "dsr", "noise", "pbo", "splits" };
+    for(int i = 0; i < 5; i++){
+        fprintf(f, ", \"%s\": ", keys[i]);
+        write_number(f, info[i]);
+    }
+
+    uint32_t cut = full->length * info[0];
+    fprintf(f, ", \"split_at\": %.0f, \"combos\": %d, \"params\": [", info[0] ? full->t[cut] : 0, job.combos);
+    for(int i = 0; i < sweep.count; i++){
+        struct param *p = &sweep.params[i];
+        fprintf(f, "%s{\"name\": ", i ? ", " : "");
+        json_str(f, p->name);
+        fprintf(f, ", \"min\": %.10g, \"max\": %.10g, \"step\": %.10g, \"count\": %d}", p->min, p->max, p->step, job.counts[i]);
+    }
+
+    fprintf(f, "], \"cols\": [");
+    for(int i = 0; i < ncols; i++){
+        fprintf(f, "%s", i ? ", " : "");
+        json_str(f, cols[i]);
+    }
+
+    // [param values..., stats...] (best first)
+    fprintf(f, "], \"rows\": [");
+    double values[MAX_SWEEP_PARAMS];
+    int rows = job.combos < 50000 ? job.combos : 50000;
+    for(int r = 0; r < rows && job.results[r].stats.equity != -INFINITY; r++){
+        combo_values(job.results[r].combo, values);
+        fprintf(f, "%s[", r ? "," : "");
+        for(int i = 0; i < sweep.count; i++) fprintf(f, "%.10g,", values[i]);
+        for(int i = 0; i < ncols; i++){
+            if(i) fputc(',', f);
+            write_number(f, stat(&job.results[r].stats, stats[i]));
+        }
+        fputc(']', f);
+    }
+
+    // [return %, max dd %, sharpe, trades] of the top ones on the test part
+    fprintf(f, "], \"test\": [");
+    for(int r = 0; info[0] && r < top; r++){
+        fprintf(f, "%s[", r ? "," : "");
+        write_number(f, tested[r].return_pct);
+        fputc(',', f);
+        write_number(f, tested[r].max_dd_pct);
+        fputc(',', f);
+        write_number(f, tested[r].sharpe);
+        fputc(',', f);
+        write_number(f, tested[r].trades);
+        fputc(']', f);
+    }
+    fprintf(f, "]}");
+
+    // the top one again over all the bars for its equity curve
+    zb_set_quiet(true);
+    zb_set_params(values);
+    combo_values(job.results[0].combo, values);
+    if(job.results[0].stats.equity != -INFINITY && !load(full)){
+        struct account a = init_account(&job.config);
+        run_loaded(&a);
+        struct results r = calculate_results(&a, full);
+        report_run(f, &r, &a, full);
+        destroy_account(&a);
+        unload();
+    }
+    zb_set_params(NULL);
+    zb_set_quiet(false);
+    return report_close(f);
 }
 
 int write_sweep(const char *out, int combos){

@@ -4,6 +4,7 @@
 #include "results.h"
 #include "sweep.h"
 #include "fetch.h"
+#include "report.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -49,6 +50,8 @@ int main(int argc, char* argv[]){
             fee = atof(argv[++i]);
         }else if(strcmp(argv[i], "--out") == 0 && i + 1 < argc){
             out_path = argv[++i];
+        }else if(strcmp(argv[i], "--html") == 0 && i + 1 < argc){
+            report.path = argv[++i];
         }else if(strcmp(argv[i], "--sort") == 0 && i + 1 < argc){
             sort = argv[++i];
         }else if(strcmp(argv[i], "--sweep") == 0){
@@ -76,13 +79,19 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--sweep] [--split 0.7] [--pbo 16] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--sweep] [--split 0.7] [--pbo 16] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
     if(pbo && !sweeping){
         fprintf(stderr, "--pbo needs --sweep\n");
         return 1;
     }
+    if(report.path && split && !sweeping){
+        fprintf(stderr, "--html works on a normal run or a --sweep, not --split alone\n");
+        return 1;
+    }
+    report.strategy = path;
+    report.data = data_path;
 
     // flags override the config file
     struct config config = default_config();
@@ -138,6 +147,15 @@ int main(int argc, char* argv[]){
     print_results(&r, &account);
     print_warnings(&r, config.symbol.market, "");
     int err = out_path ? write_results(out_path, &r, &account) : 0;
+    if(report.path){
+        FILE *f = report_open(&d, &config);
+        if(f){
+            report_run(f, &r, &account, &d);
+            err |= report_close(f);
+        }else{
+            err = 1;
+        }
+    }
 
     // 4. free & return
     free_data(&d);

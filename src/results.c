@@ -20,9 +20,6 @@ const int stat_count = sizeof(stat_fields) / sizeof(stat_fields[0]);
 
 const char *reason_names[] = { "", "order", "market", "manual", "stop_loss", "take_profit", "liquidated" };
 
-typedef struct { double pnl, entry_value, exit_qty, exit_value; uint8_t side; } trade_sum;
-
-trade_sum *sum_trades(struct account *acc);
 void plot(const char *title, const double *v, int n, int height, double base, const char *base_label, bool fill);
 void meter(double frac, const char *col);
 void histogram(struct account *acc, trade_sum *t);

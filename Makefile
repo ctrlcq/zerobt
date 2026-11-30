@@ -1,6 +1,6 @@
 CC      = gcc
 SRC     = $(wildcard src/*.c) vendor/cjson/cJSON.c
-DEPS    = $(wildcard src/*.h) src/prelude.lua
+DEPS    = $(wildcard src/*.h) src/prelude.lua src/report.html
 INC     = -Isrc -Ivendor -Ivendor/cjson
 # keep -rdynamic so that luajits ffi can find the zb fns in the binary
 LIBS    = -Lvendor/quickjs/build -lqjs -lm -lpthread -ldl $(shell pkg-config --cflags --libs luajit) -rdynamic

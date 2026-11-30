@@ -24,5 +24,7 @@ struct config {
     struct symbol_config symbol;
 };
 
+extern const char *market_names[];
+
 struct config default_config(void);
 int read_config(const char *path, struct config *c);

@@ -18,6 +18,8 @@ struct results {
     double open_positions, unrealized;
 };
 
+typedef struct { double pnl, entry_value, exit_qty, exit_value; uint8_t side; } trade_sum;
+
 struct stat_field { const char *name; size_t offset; };
 extern const struct stat_field stat_fields[];
 extern const int stat_count;
@@ -30,3 +32,4 @@ int write_results(const char *path, struct results *r, struct account *acc);
 int find_stat(const char *name);
 double stat(struct results *r, int i);
 void write_number(FILE *f, double x);
+trade_sum *sum_trades(struct account *acc);

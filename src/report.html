@@ -1,0 +1,1001 @@
+<!-- this one is almost fully made by claude ngl.. dont love that but I am not doing ts myself... -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zerobt report</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f5f5f3; --surface: #ffffff; --surface-2: #f9f9f8; --border: #e6e6e3; --grid: #efefed;
+  --text: #191919; --text-2: #666666; --text-3: #8f8f8f;
+  --accent: #257de0; --accent-wash: rgba(37, 125, 224, .10);
+  --bench: #b3b3b3; --down: #ec4647; --down-wash: rgba(236, 70, 71, .12);
+  --pos: #12773a; --neg: #c42f30;
+  --pole-pos: #1757ac; --pole-neg: #c42b2c; --mid: #efefef;
+  --warn-bg: #fff7e3; --warn-border: #f0cf7a; --warn-text: #5f4300;
+  --good: #12773a; --caution: #9a6200; --bad: #c42f30;
+  --tint: rgba(0, 0, 0, .028); --hover: rgba(0, 0, 0, .03);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #101010; --surface: #191919; --surface-2: #1e1e1e; --border: #2a2a2a; --grid: #242424;
+    --text: #efefef; --text-2: #9c9c9c; --text-3: #6e6e6e;
+    --accent: #338ced; --accent-wash: rgba(51, 140, 237, .15);
+    --bench: #5c5c5c; --down: #eb6263; --down-wash: rgba(235, 98, 99, .15);
+    --pos: #52c776; --neg: #ff7b7b;
+    --pole-pos: #4a98ee; --pole-neg: #e85a5b; --mid: #333333;
+    --warn-bg: #261f0e; --warn-border: #5e4815; --warn-text: #f0d38c;
+    --good: #52c776; --caution: #e5ae45; --bad: #ff7b7b;
+    --tint: rgba(255, 255, 255, .03); --hover: rgba(255, 255, 255, .035);
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101010; --surface: #191919; --surface-2: #1e1e1e; --border: #2a2a2a; --grid: #242424;
+  --text: #efefef; --text-2: #9c9c9c; --text-3: #6e6e6e;
+  --accent: #338ced; --accent-wash: rgba(51, 140, 237, .15);
+  --bench: #5c5c5c; --down: #eb6263; --down-wash: rgba(235, 98, 99, .15);
+  --pos: #52c776; --neg: #ff7b7b;
+  --pole-pos: #4a98ee; --pole-neg: #e85a5b; --mid: #333333;
+  --warn-bg: #261f0e; --warn-border: #5e4815; --warn-text: #f0d38c;
+  --good: #52c776; --caution: #e5ae45; --bad: #ff7b7b;
+  --tint: rgba(255, 255, 255, .03); --hover: rgba(255, 255, 255, .035);
+  --shadow: none;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; }
+@media (max-width: 640px) { .wrap { padding: 20px 16px 48px; } }
+
+header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); letter-spacing: .02em; margin-bottom: 10px; }
+.brand b { color: var(--text); font-weight: 650; letter-spacing: -.01em; font-size: 13px; }
+.brand .dot { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; word-break: break-word; }
+.meta { margin-top: 8px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--text-2); }
+.chip b { color: var(--text); font-weight: 550; }
+.icon-btn {
+  flex: none; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-2); display: grid; place-items: center; cursor: pointer;
+}
+.icon-btn:hover { color: var(--text); }
+.icon-btn svg { width: 16px; height: 16px; }
+
+.warn {
+  display: flex; gap: 10px; align-items: flex-start; background: var(--warn-bg); border: 1px solid var(--warn-border);
+  color: var(--warn-text); border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; font-size: 13px;
+}
+.warn svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.warn code { font: 12px ui-monospace, "SF Mono", Menlo, monospace; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 16px 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.tile .label { font-size: 12px; color: var(--text-2); }
+.tile .value { font-size: 22px; font-weight: 620; letter-spacing: -.02em; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.pos { color: var(--pos); } .neg { color: var(--neg); }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-top: 14px; box-shadow: var(--shadow); min-width: 0; }
+@media (max-width: 640px) { .card { padding: 14px; } }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.card-head h2 { margin: 0; font-size: 15px; font-weight: 620; letter-spacing: -.01em; }
+.card-head .sub { color: var(--text-2); font-size: 12.5px; margin-top: 1px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 2px; border-radius: 2px; display: inline-block; }
+.legend i.box { width: 10px; height: 10px; border-radius: 3px; }
+.btn {
+  font: inherit; font-size: 12.5px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 3px 10px; cursor: pointer;
+}
+.btn:hover { color: var(--text); }
+.btn[aria-pressed="true"] { color: var(--text); background: var(--surface-2); border-color: var(--text-3); }
+.btn:disabled { opacity: .4; cursor: default; }
+select.btn { padding-right: 6px; }
+label.ctl { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.hint { font-size: 12px; color: var(--text-3); }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.grid2 > .card { margin-top: 14px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; gap: 0; } }
+
+.chart { position: relative; width: 100%; touch-action: pan-y; }
+.chart canvas { display: block; width: 100%; }
+.chart + .chart { margin-top: 6px; }
+.chart-label { position: absolute; left: 64px; top: 0; font-size: 11.5px; color: var(--text-2); pointer-events: none; }
+.tip {
+  position: absolute; z-index: 5; pointer-events: none; min-width: 150px; max-width: 260px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .12); font-size: 12px; display: none;
+}
+.tip .t { font-weight: 600; margin-bottom: 4px; color: var(--text); }
+.tip .r { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: var(--text-2); }
+.tip .r b { color: var(--text); font-weight: 550; }
+.tip .r i { width: 10px; height: 2px; border-radius: 2px; display: inline-block; margin-right: 6px; vertical-align: middle; }
+
+.table-wrap { overflow-x: auto; margin: 0 -4px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { padding: 7px 10px; text-align: right; white-space: nowrap; }
+th { font-weight: 550; color: var(--text-2); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text); }
+th .arrow { display: inline-block; width: 10px; color: var(--text-3); }
+td { border-bottom: 1px solid var(--grid); }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: var(--hover); }
+th.l, td.l { text-align: left; }
+td.dim { color: var(--text-3); }
+td.param, th.param { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+td.sep, th.sep { border-left: 1px solid var(--border); }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; font-size: 12.5px; color: var(--text-2); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 4px 28px; }
+.stats h3 { margin: 6px 0 4px; font-size: 11.5px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
+.stats .row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+.stats .row span { color: var(--text-2); }
+.stats .row code { font: 11px ui-monospace, Menlo, monospace; color: var(--text-3); margin-left: 6px; }
+
+.months { table-layout: fixed; min-width: 480px; }
+.months td { padding: 0; border: 2px solid var(--surface); }
+.months td .c { padding: 6px 0; border-radius: 5px; text-align: center; font-size: 11px; letter-spacing: -.02em; }
+.months th { border-bottom: 0; text-align: center; font-size: 11px; padding: 4px 0; }
+.months td.y, .months th.y { width: 40px; text-align: left; color: var(--text-2); font-size: 11.5px; }
+.months th:last-child { width: 46px; }
+
+.verdict { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 550; margin-top: 4px; }
+.verdict svg { width: 13px; height: 13px; }
+.verdict.good { color: var(--good); } .verdict.caution { color: var(--caution); } .verdict.bad { color: var(--bad); }
+
+.colorbar { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-2); margin-top: 10px; }
+.colorbar .bar { height: 8px; flex: 0 1 240px; border-radius: 4px; }
+.section-title { margin: 34px 0 2px; font-size: 18px; font-weight: 650; letter-spacing: -.015em; }
+.section-sub { color: var(--text-2); font-size: 13px; }
+details summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+footer { margin-top: 40px; color: var(--text-3); font-size: 12px; text-align: center; }
+.empty { color: var(--text-3); font-size: 13px; padding: 24px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>const ZB = /*DATA*/null;</script>
+<script>
+"use strict";
+
+// ---------- helpers ----------
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "style") el.style.cssText = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+function svg(path) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor");
+  s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
+  s.innerHTML = path;
+  return s;
+}
+const ICON = {
+  warn: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/>',
+  good: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  caution: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.5v.01"/>',
+  bad: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+};
+const fin = x => typeof x === "number" && isFinite(x);
+const num = (x, d = 2) => fin(x) ? x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const int = x => fin(x) ? Math.round(x).toLocaleString("en-US") : "—";
+const signed = (x, d = 2) => fin(x) ? (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d) : "—";
+const pct = (x, d = 2) => fin(x) ? signed(x, d) + "%" : "—";
+const cls = x => fin(x) ? (x > 0 ? "pos" : x < 0 ? "neg" : "") : "";
+function compact(x) {
+  if (!fin(x)) return "—";
+  const a = Math.abs(x), s = x < 0 ? "−" : "";
+  const f = (v, u) => s + (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1).replace(/\.0$/, "") : v.toFixed(2).replace(/\.?0+$/, "")) + u;
+  if (a >= 1e9) return f(a / 1e9, "B");
+  if (a >= 1e6) return f(a / 1e6, "M");
+  if (a >= 1e4) return f(a / 1e3, "K");
+  return s + a.toLocaleString("en-US", { maximumFractionDigits: a < 10 ? 2 : 0 });
+}
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const pad = n => String(n).padStart(2, "0");
+function date(t) { const d = new Date(t * 1000); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
+function datetime(t) { const d = new Date(t * 1000); return `${date(t)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; }
+function duration(s) {
+  if (!fin(s)) return "—";
+  if (s < 3600) return Math.round(s / 60) + "m";
+  if (s < 86400) return (s / 3600).toFixed(1).replace(/\.0$/, "") + "h";
+  return (s / 86400).toFixed(1).replace(/\.0$/, "") + "d";
+}
+function interval(s) {
+  if (!fin(s) || s <= 0) return "";
+  for (const [u, v] of [["d", 86400], ["h", 3600], ["m", 60]]) if (s >= v && Math.abs(s / v - Math.round(s / v)) < .02) return Math.round(s / v) + u;
+  return Math.round(s) + "s";
+}
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function lowerBound(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }
+function niceStep(raw) {
+  const p = 10 ** Math.floor(Math.log10(raw)), e = raw / p;
+  return (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1) * p;
+}
+function niceTicks(lo, hi, n) {
+  const span = hi - lo || Math.abs(hi) || 1, step = niceStep(span / n), out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+  return out;
+}
+function logTicks(lo, hi) { // lo/hi in log10
+  const out = [];
+  for (let k = Math.floor(lo); k <= Math.ceil(hi); k++)
+    for (const m of [1, 2, 5]) { const v = Math.log10(m) + k; if (v >= lo && v <= hi) out.push(m * 10 ** k); }
+  if (out.length > 8) return out.filter(v => Math.abs(Math.log10(v) % 1) < 1e-9);
+  if (out.length < 3) return niceTicks(10 ** lo, 10 ** hi, 4).filter(v => v > 0);
+  return out;
+}
+function timeTicks(t0, t1, n) {
+  const target = (t1 - t0) / n, out = [];
+  if (target < 25 * 86400) {
+    const step = [60, 300, 900, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400, 7 * 86400, 14 * 86400].find(s => s >= target) || 14 * 86400;
+    for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+      const d = new Date(t * 1000);
+      const midnight = d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+      out.push([t, step < 86400 && !midnight ? `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`]);
+    }
+    return out;
+  }
+  const ms = [1, 2, 3, 6, 12, 24, 60].find(m => m * 30.44 * 86400 >= target) || 120;
+  const d0 = new Date(t0 * 1000);
+  let y = d0.getUTCFullYear(), m = d0.getUTCMonth();
+  m = Math.ceil(m / ms) * ms; if (ms >= 12) { m = 0; y = Math.ceil((y + (d0.getUTCMonth() || d0.getUTCDate() > 1 ? 1 : 0)) / (ms / 12)) * (ms / 12); }
+  for (;;) {
+    const t = Date.UTC(y, m, 1) / 1000;
+    if (t > t1) break;
+    if (t >= t0) out.push([t, m === 0 ? String(y) : MON[m]]);
+    m += ms; while (m >= 12) { m -= 12; y++; }
+  }
+  return out;
+}
+function hexRgb(hex) { const v = parseInt(hex.replace("#", ""), 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
+function mix(a, b, t) { const x = hexRgb(a), y = hexRgb(b); return `rgb(${x.map((c, i) => Math.round(c + (y[i] - c) * t)).join(",")})`; }
+function inkOn(rgb) { const [r, g, b] = rgb.match(/\d+/g).map(Number); return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#191919" : "#ffffff"; }
+// s in [-1, 1] -> neutral mid to the pole
+function diverge(s) {
+  if (!fin(s)) return css("--mid");
+  const t = Math.min(1, Math.abs(s)) ** 0.75;
+  return mix(css("--mid"), css(s >= 0 ? "--pole-pos" : "--pole-neg"), t);
+}
+function sizeCanvas(cv, height) {
+  const dpr = window.devicePixelRatio || 1, w = Math.max(200, cv.parentElement.clientWidth);
+  cv.style.height = height + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(height * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = "11px ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif";
+  return { ctx, w, h: height };
+}
+function roundTop(ctx, x, y, w, hgt, r) {
+  r = Math.max(0, Math.min(r, w / 2, Math.abs(hgt)));
+  if (hgt >= 0) { // grows up from y + hgt
+    ctx.moveTo(x, y + hgt); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + hgt); ctx.closePath();
+  }
+}
+const redraws = [];
+function onRedraw(fn) { redraws.push(fn); }
+function redrawAll() { for (const fn of redraws) fn(); }
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawAll, 60); });
+
+function tooltip(host) {
+  const tip = h("div", { class: "tip" });
+  host.append(tip);
+  return {
+    show(x, y, title, rows) {
+      tip.replaceChildren(h("div", { class: "t" }, title),
+        ...rows.map(([label, value, color]) => h("div", { class: "r" },
+          h("span", {}, color ? h("i", { style: `background:${color}` }) : null, label), h("b", {}, value))));
+      tip.style.display = "block";
+      const hw = host.clientWidth, tw = tip.offsetWidth, th = tip.offsetHeight;
+      let left = x + 14; if (left + tw > hw) left = x - tw - 14; if (left < 0) left = Math.max(0, hw - tw);
+      tip.style.left = left + "px";
+      tip.style.top = Math.max(0, y - th / 2) + "px";
+    },
+    hide() { tip.style.display = "none"; },
+  };
+}
+
+// ---------- time charts sharing one x range + crosshair ----------
+function timeGroup(xs, onZoom) {
+  const g = {
+    xs, t0: xs[0], t1: xs[xs.length - 1], hover: -1, charts: [],
+    set(a, b) { g.t0 = a; g.t1 = b; onZoom(g.zoomed()); g.draw(); },
+    reset() { g.set(xs[0], xs[xs.length - 1]); },
+    zoomed() { return g.t0 > xs[0] || g.t1 < xs[xs.length - 1]; },
+    draw() { for (const c of g.charts) c.draw(); },
+  };
+  return g;
+}
+const PAD = { l: 60, r: 14, t: 18, b: 26 };
+function timeChart(g, host, o) {
+  const box = h("div", { class: "chart" }), cv = h("canvas", { role: "img", "aria-label": o.aria || "" });
+  box.append(cv);
+  if (o.label) box.append(h("div", { class: "chart-label" }, o.label));
+  host.append(box);
+  const tip = tooltip(box);
+  let geo = null, drag = null;
+
+  function draw() {
+    const { ctx, w, h: H } = sizeCanvas(cv, o.height);
+    const xs = g.xs, n = xs.length;
+    const i0 = Math.max(0, lowerBound(xs, g.t0) - 1), i1 = Math.min(n - 1, lowerBound(xs, g.t1));
+    const log = o.log && o.log();
+    const tf = v => log ? Math.log10(v) : v;
+    let lo = Infinity, hi = -Infinity;
+    for (const s of o.series) for (let i = i0; i <= i1; i++) { const v = s.v[i]; if (fin(v) && (!log || v > 0)) { const y = tf(v); if (y < lo) lo = y; if (y > hi) hi = y; } }
+    if (o.ceil0) hi = 0;
+    if (!fin(lo)) { lo = 0; hi = 1; }
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const padY = (hi - lo) * .06; if (!o.ceil0) hi += padY; lo -= padY;
+    const pw = w - PAD.l - PAD.r, ph = H - PAD.t - PAD.b;
+    const X = t => PAD.l + (t - g.t0) / (g.t1 - g.t0) * pw;
+    const Y = v => PAD.t + (1 - (tf(v) - lo) / (hi - lo)) * ph;
+    geo = { X, pw, w };
+
+    // grid + y labels
+    ctx.textBaseline = "middle"; ctx.textAlign = "right";
+    const ticks = log ? logTicks(lo, hi) : niceTicks(lo, hi, o.height > 200 ? 5 : 3);
+    for (const v of ticks) {
+      const y = Math.round(Y(v)) + .5;
+      if (y < PAD.t - 1 || y > PAD.t + ph + 1) continue;
+      ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke();
+      ctx.fillStyle = css("--text-3"); ctx.fillText(o.yFmt(v), PAD.l - 8, y);
+    }
+
+    // train | test
+    if (o.split && o.split > g.t0 && o.split < g.t1) {
+      const x = X(o.split);
+      ctx.fillStyle = css("--tint"); ctx.fillRect(x, PAD.t, w - PAD.r - x, ph);
+      ctx.strokeStyle = css("--text-3"); ctx.globalAlpha = .6;
+      ctx.beginPath(); ctx.moveTo(Math.round(x) + .5, PAD.t); ctx.lineTo(Math.round(x) + .5, PAD.t + ph); ctx.stroke(); ctx.globalAlpha = 1;
+      if (o.splitLabels) {
+        ctx.fillStyle = css("--text-3"); ctx.textBaseline = "top";
+        ctx.textAlign = "right"; ctx.fillText("train", x - 6, PAD.t + 4);
+        ctx.textAlign = "left"; ctx.fillText("test", x + 6, PAD.t + 4);
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(PAD.l, PAD.t - 2, pw, ph + 4); ctx.clip();
+    if (fin(o.base) && (!log || o.base > 0)) {
+      const y = Math.round(Y(o.base)) + .5;
+      ctx.strokeStyle = css("--text-3"); ctx.globalAlpha = .45; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    for (const s of o.series) {
+      const path = new Path2D();
+      let started = false, first = -1, last = -1;
+      for (let i = i0; i <= i1; i++) {
+        const v = s.v[i];
+        if (!fin(v) || (log && v <= 0)) { started = false; continue; }
+        const x = X(xs[i]), y = Y(v);
+        if (!started) { path.moveTo(x, y); started = true; } else path.lineTo(x, y);
+        if (first < 0) first = i; last = i;
+      }
+      if (s.area && first >= 0) {
+        const fill = new Path2D(path);
+        const base = s.area === "top" ? PAD.t : PAD.t + ph;
+        fill.lineTo(X(xs[last]), base); fill.lineTo(X(xs[first]), base); fill.closePath();
+        ctx.fillStyle = css(s.wash); ctx.fill(fill);
+      }
+      ctx.strokeStyle = css(s.color); ctx.lineWidth = s.width || 2; ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.stroke(path);
+    }
+    ctx.restore();
+
+    // x labels
+    ctx.fillStyle = css("--text-3"); ctx.textBaseline = "top"; ctx.textAlign = "center";
+    if (o.xLabels) {
+      let lastX = -1e9;
+      for (const [t, label] of timeTicks(g.t0, g.t1, Math.max(2, Math.floor(pw / 110)))) {
+        const x = X(t), tw = ctx.measureText(label).width;
+        if (x - tw / 2 < lastX + 10 || x - tw / 2 < PAD.l - 20 || x + tw / 2 > w) continue;
+        ctx.fillText(label, x, PAD.t + ph + 8); lastX = x + tw / 2;
+      }
+    }
+
+    // selection + crosshair
+    if (drag && Math.abs(drag.x1 - drag.x0) > 2) {
+      ctx.fillStyle = css("--accent-wash");
+      ctx.fillRect(Math.min(drag.x0, drag.x1), PAD.t, Math.abs(drag.x1 - drag.x0), ph);
+    }
+    if (g.hover >= 0) {
+      const x = Math.round(X(xs[g.hover])) + .5;
+      ctx.strokeStyle = css("--text-3"); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + ph); ctx.stroke();
+      for (const s of o.series) {
+        const v = s.v[g.hover];
+        if (!fin(v) || (log && v <= 0)) continue;
+        ctx.beginPath(); ctx.arc(x, Y(v), 4, 0, Math.PI * 2);
+        ctx.fillStyle = css(s.color); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = css("--surface"); ctx.stroke();
+      }
+    }
+  }
+  function tAt(mx) { return g.t0 + (mx - PAD.l) / geo.pw * (g.t1 - g.t0); }
+  function local(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  cv.addEventListener("pointermove", e => {
+    if (!geo) return;
+    const [mx, my] = local(e);
+    if (drag) drag.x1 = Math.max(PAD.l, Math.min(geo.w - PAD.r, mx));
+    const t = tAt(mx), xs = g.xs;
+    let i = lowerBound(xs, t);
+    if (i > 0 && (i >= xs.length || t - xs[i - 1] < xs[i] - t)) i--;
+    if (mx < PAD.l || mx > geo.w - PAD.r) { g.hover = -1; tip.hide(); g.draw(); return; }
+    g.hover = i;
+    g.draw();
+    tip.show(mx, my, datetime(xs[i]), o.tip(i));
+  });
+  cv.addEventListener("pointerleave", () => { g.hover = -1; tip.hide(); g.draw(); });
+  cv.addEventListener("pointerdown", e => {
+    if (e.pointerType === "touch") return;
+    const [mx] = local(e); drag = { x0: mx, x1: mx }; cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointerup", () => {
+    if (!drag) return;
+    const a = Math.min(drag.x0, drag.x1), b = Math.max(drag.x0, drag.x1);
+    drag = null;
+    if (b - a > 6) {
+      const t0 = tAt(a), t1 = tAt(b);
+      const i0 = lowerBound(g.xs, t0), i1 = lowerBound(g.xs, t1);
+      if (i1 - i0 >= 2) { g.set(t0, t1); return; }
+    }
+    g.draw();
+  });
+  cv.addEventListener("dblclick", () => g.reset());
+  const c = { draw };
+  g.charts.push(c);
+  return c;
+}
+
+// ---------- sections ----------
+const D = ZB || {};
+const app = document.getElementById("app");
+const REASONS = ["", "order", "market", "manual", "stop loss", "take profit", "liquidated"];
+
+function card(title, sub, right) {
+  const body = h("div");
+  const el = h("section", { class: "card" },
+    h("div", { class: "card-head" }, h("div", {}, h("h2", {}, title), sub ? h("div", { class: "sub" }, sub) : null), right || null),
+    body);
+  return { el, body };
+}
+function tile(label, value, sub, valueClass) {
+  return h("div", { class: "tile" }, h("div", { class: "label" }, label),
+    h("div", { class: "value " + (valueClass || ""), title: value }, value), sub ? h("div", { class: "sub" }, sub) : null);
+}
+function verdict(kind, text) {
+  return h("div", { class: "verdict " + kind }, svg(ICON[kind]), text);
+}
+
+function header() {
+  const r = D.run ? D.run.stats : {};
+  const c = D.config || {};
+  const name = (D.strategy || "strategy").split("/").pop();
+  document.title = `${name} · zerobt`;
+  const lev = c.initial > 0 ? Math.round(100 / c.initial * 100) / 100 : 0;
+  const theme = h("button", { class: "icon-btn", title: "Toggle light / dark", "aria-label": "Toggle light / dark", onclick: toggleTheme });
+  const setIcon = () => theme.replaceChildren(svg(isDark() ? ICON.sun : ICON.moon));
+  onRedraw(setIcon);
+  const bar = interval(r.bar_seconds);
+  app.append(h("header", { class: "top" },
+    h("div", { style: "min-width:0" },
+      h("div", { class: "brand" }, h("span", { class: "dot" }), h("b", {}, "zerobt"), `${D.sweep ? "sweep" : "backtest"} report · v${D.version || ""}`),
+      h("h1", {}, name),
+      h("div", { class: "meta" },
+        h("span", {}, D.data || ""),
+        D.from ? h("span", {}, `${date(D.from)} → ${date(D.to)}`) : null,
+        h("span", {}, `${int(D.bars)} bars${bar ? " · " + bar : ""}`)),
+      h("div", { class: "chips" },
+        c.symbol && c.symbol !== "symbol" ? h("span", { class: "chip" }, h("b", {}, c.symbol)) : null,
+        h("span", { class: "chip" }, c.market && c.market !== "none" ? h("b", {}, `${c.market}${lev && c.market !== "spot" ? " " + lev + "×" : ""}`) : "no margin model"),
+        h("span", { class: "chip" }, "fees ", h("b", {}, `${num(c.maker, 3).replace(/0$/, "")} / ${num(c.taker, 3).replace(/0$/, "")}%`)),
+        h("span", { class: "chip" }, "slippage ", h("b", {}, `${+(c.slippage || 0).toPrecision(4)}%`)),
+        c.volume_pct ? h("span", { class: "chip" }, "max ", h("b", {}, `${c.volume_pct}%`), " of bar volume") : null,
+        h("span", { class: "chip" }, "balance ", h("b", {}, num(c.balance, 0))))),
+    theme));
+}
+
+function warnings(r, who) {
+  const c = D.config || {}, out = [];
+  if (r.max_dd_pct <= -100 && c.market === "none")
+    out.push([`${who}Equity hit 0. Without `, h("code", {}, "\"market\""), ` in the config there's no margin check, so orders can be far bigger than the account.`]);
+  if (r.profit > 0 && r.trades && r.breakeven_fee < 0.05)
+    out.push([`${who}Break-even fee is ${num(r.breakeven_fee, 4)}% per fill, below real exchange fees (~0.02–0.1%). Try `, h("code", {}, "--fee 0.05 --slip 0.005"), "."]);
+  for (const w of out) app.append(h("div", { class: "warn", role: "note" }, svg(ICON.warn), h("div", {}, ...w)));
+}
+
+function kpis(r) {
+  const c = D.config || {};
+  app.append(h("div", { class: "tiles" },
+    tile("Net profit", (r.profit >= 0 ? "+" : "−") + compact(Math.abs(r.profit)), pct(r.return_pct) + " return", cls(r.profit)),
+    tile("Max drawdown", pct(r.max_dd_pct), compact(r.max_dd) + " from peak", "neg"),
+    tile("Sharpe", num(r.sharpe), `skew ${num(r.skew)} · kurt ${num(r.kurt, 1)}`),
+    tile("Trades", int(r.trades), `${num(r.win_rate, 1)}% win rate`),
+    tile("Profit factor", num(r.profit_factor), `avg trade ${pct(r.avg_trade_pct, 4)}`),
+    tile("Break-even fee", num(r.breakeven_fee, 4) + "%", `per fill · you pay ${+(c.taker || 0).toPrecision(3)}%`,
+      r.profit > 0 && r.breakeven_fee < Math.max(0.05, c.taker || 0) ? "neg" : "")));
+}
+
+function equitySection(run, split) {
+  const xs = run.t, eq = run.equity, start = run.start;
+  if (!xs || xs.length < 2) return;
+  const c0 = run.close.find(fin);
+  const hold = run.close.map(v => fin(v) && c0 ? start * v / c0 : NaN);
+  let peak = start;
+  const dd = eq.map(v => { if (!fin(v)) return NaN; if (v > peak) peak = v; return peak > 0 ? (v - peak) / peak * 100 : NaN; });
+  const canLog = eq.every(v => !fin(v) || v > 0) && hold.every(v => !fin(v) || v > 0);
+  let log = false;
+
+  const logBtn = h("button", { class: "btn", "aria-pressed": "false", disabled: !canLog || null, title: canLog ? "Log scale" : "Equity goes to 0 or below" }, "Log");
+  const resetBtn = h("button", { class: "btn", style: "display:none" }, "Reset zoom");
+  const k = card("Equity", "Marked at every bar's close. Drag to zoom, double-click to reset.",
+    h("div", { class: "controls" },
+      h("div", { class: "legend" },
+        h("span", {}, h("i", { style: "background:var(--accent)" }), "Strategy"),
+        h("span", {}, h("i", { style: "background:var(--bench)" }), "Buy & hold"),
+        h("span", {}, h("i", { style: "background:var(--down)" }), "Drawdown")),
+      logBtn, resetBtn));
+  app.append(k.el);
+  const g = timeGroup(xs, zoomed => { resetBtn.style.display = zoomed ? "" : "none"; });
+  const tipRows = i => [
+    ["Strategy", num(eq[i]), css("--accent")],
+    ["Buy & hold", num(hold[i]), css("--bench")],
+    ["Return", pct((eq[i] / start - 1) * 100), null],
+    ["Drawdown", pct(dd[i]), css("--down")],
+  ];
+  timeChart(g, k.body, {
+    height: 320, aria: "Equity curve", log: () => log, base: start, split, splitLabels: true,
+    series: [{ v: hold, color: "--bench", width: 1.5 }, { v: eq, color: "--accent", area: "bottom", wash: "--accent-wash" }],
+    yFmt: compact, tip: tipRows,
+  });
+  timeChart(g, k.body, {
+    height: 120, label: "Drawdown %", aria: "Drawdown in percent", ceil0: true, xLabels: true, split,
+    series: [{ v: dd, color: "--down", width: 1.5, area: "top", wash: "--down-wash" }],
+    yFmt: v => (v === 0 ? "0" : num(v, Math.abs(v) < 10 && v % 1 ? 1 : 0)) + "%", tip: tipRows,
+  });
+  logBtn.addEventListener("click", () => { log = !log; logBtn.setAttribute("aria-pressed", log); g.draw(); });
+  resetBtn.addEventListener("click", () => g.reset());
+  onRedraw(() => g.draw());
+}
+
+function histogramCard(pnl, total) {
+  const k = card("Trade PnL", `${int(total)} closed trades · 1st–99th percentile, outliers in the edge bins`);
+  const v = pnl.filter(fin).sort((a, b) => a - b);
+  if (!v.length) { k.body.append(h("div", { class: "empty" }, "No closed trades")); return k.el; }
+  const q = p => v[Math.min(v.length - 1, Math.floor(p * (v.length - 1)))];
+  let lo = q(.01), hi = q(.99);
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const width = niceStep((hi - lo) / 30);
+  lo = Math.floor(lo / width) * width; hi = Math.ceil(hi / width) * width;
+  const nb = Math.max(1, Math.round((hi - lo) / width)), counts = new Array(nb).fill(0);
+  for (const x of v) counts[Math.max(0, Math.min(nb - 1, Math.floor((x - lo) / width)))]++;
+  const maxC = Math.max(...counts);
+
+  const box = h("div", { class: "chart" }), cv = h("canvas", { role: "img", "aria-label": "Histogram of trade PnL" });
+  box.append(cv); k.body.append(box);
+  const tip = tooltip(box);
+  let hover = -1, geo;
+  function draw() {
+    const { ctx, w, h: H } = sizeCanvas(cv, 240);
+    const P = { l: 44, r: 8, t: 10, b: 26 }, pw = w - P.l - P.r, ph = H - P.t - P.b;
+    const bw = pw / nb, gap = bw > 8 ? 2 : bw > 3 ? 1 : 0;
+    const Y = c => P.t + ph - c / maxC * ph;
+    geo = { P, bw, pw };
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (const t of niceTicks(0, maxC, 4)) {
+      const y = Math.round(Y(t)) + .5;
+      ctx.strokeStyle = css("--grid"); ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(w - P.r, y); ctx.stroke();
+      ctx.fillStyle = css("--text-3"); ctx.fillText(compact(t), P.l - 8, y);
+    }
+    for (let i = 0; i < nb; i++) {
+      if (!counts[i]) continue;
+      const x = P.l + i * bw + gap / 2, y = Y(counts[i]), bh = P.t + ph - y;
+      ctx.fillStyle = css(lo + i * width >= 0 ? "--accent" : "--down");
+      ctx.globalAlpha = hover < 0 || hover === i ? 1 : .55;
+      ctx.beginPath(); roundTop(ctx, x, y, Math.max(1, bw - gap), Math.max(1, bh), bw > 10 ? 3 : 1); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // zero line + edges
+    ctx.fillStyle = css("--text-3"); ctx.textAlign = "center"; ctx.textBaseline = "top";
+    let lastX = -1e9;
+    for (const t of niceTicks(lo, hi, Math.max(2, Math.floor(pw / 80)))) {
+      const x = P.l + (t - lo) / (hi - lo) * pw, label = compact(t), tw = ctx.measureText(label).width;
+      if (x - tw / 2 < lastX + 8 || x < P.l - 1 || x > w - P.r + 1) continue;
+      ctx.fillText(label, x, P.t + ph + 8); lastX = x + tw / 2;
+    }
+    ctx.strokeStyle = css("--border"); ctx.beginPath(); ctx.moveTo(P.l, P.t + ph + .5); ctx.lineTo(w - P.r, P.t + ph + .5); ctx.stroke();
+  }
+  cv.addEventListener("pointermove", e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const i = Math.floor((mx - geo.P.l) / geo.bw);
+    if (i < 0 || i >= nb) { hover = -1; tip.hide(); draw(); return; }
+    hover = i; draw();
+    const a = i === 0 ? "below" : null, b = i === nb - 1 ? "above" : null;
+    const range = `${a ? "≤ " : ""}${num(lo + i * width)}${a || b ? "" : " to " + num(lo + (i + 1) * width)}${b ? " and up" : ""}`;
+    tip.show(mx, my, range, [["Trades", int(counts[i]), css(lo + i * width >= 0 ? "--accent" : "--down")], ["Share", num(counts[i] / v.length * 100, 1) + "%", null]]);
+  });
+  cv.addEventListener("pointerleave", () => { hover = -1; tip.hide(); draw(); });
+  onRedraw(draw);
+  return k.el;
+}
+
+function monthsCard(months) {
+  const k = card("Monthly returns", "Equity change per calendar month (UTC), last column compounds the year");
+  if (!months || !months.length) { k.body.append(h("div", { class: "empty" }, "Not enough data")); return k.el; }
+  const years = new Map();
+  for (const [y, m, p] of months) { if (!years.has(y)) years.set(y, new Array(12).fill(null)); years.get(y)[m - 1] = p; }
+  const abs = months.map(m => Math.abs(m[2])).filter(fin).sort((a, b) => a - b);
+  const scale = abs.length ? abs[Math.floor((abs.length - 1) * .9)] || 1 : 1;
+  const table = h("table", { class: "months" });
+  const tbody = h("tbody");
+  const cells = [];
+  table.append(h("thead", {}, h("tr", {}, h("th", { class: "y" }, ""), ...MON.map(m => h("th", {}, m)), h("th", {}, "Year"))), tbody);
+  for (const [y, ms] of years) {
+    let comp = 1, any = false;
+    for (const p of ms) if (fin(p)) { comp *= 1 + p / 100; any = true; }
+    const yr = any ? (comp - 1) * 100 : null;
+    const row = h("tr", {}, h("td", { class: "y" }, y));
+    for (const p of [...ms, yr]) {
+      const c = h("div", { class: "c", title: fin(p) ? pct(p) : "" }, fin(p) ? signed(p, Math.abs(p) >= 100 ? 0 : 1) : "");
+      cells.push([c, p, p === yr]);
+      row.append(h("td", {}, c));
+    }
+    tbody.append(row);
+  }
+  onRedraw(() => {
+    for (const [c, p, year] of cells) {
+      if (!fin(p)) { c.style.background = "transparent"; continue; }
+      const bg = diverge(p / (year ? scale * 3 : scale));
+      c.style.background = bg; c.style.color = inkOn(bg); c.style.fontWeight = year ? "600" : "";
+    }
+  });
+  k.body.append(h("div", { class: "table-wrap" }, table));
+  return k.el;
+}
+
+const STAT_GROUPS = [
+  ["Performance", [["equity", "Final equity"], ["balance", "Balance"], ["profit", "Net profit"], ["return_pct", "Return", "%"],
+    ["max_dd", "Max drawdown"], ["max_dd_pct", "Max drawdown", "%"], ["sharpe", "Sharpe"], ["skew", "Skew"], ["kurt", "Kurtosis"]]],
+  ["Trades", [["trades", "Trades", "int"], ["wins", "Wins", "int"], ["win_rate", "Win rate", "%"], ["avg_win", "Avg win"], ["avg_loss", "Avg loss"],
+    ["avg_trade_pct", "Avg trade", "%4"], ["profit_factor", "Profit factor"], ["best", "Best"], ["worst", "Worst"]]],
+  ["Costs & exposure", [["fills", "Fills", "int"], ["fees", "Fees"], ["breakeven_fee", "Break-even fee", "%4"], ["exposure_pct", "Exposure", "%"],
+    ["bar_seconds", "Bar length", "s"], ["open_positions", "Open positions", "int"], ["unrealized", "Unrealized"]]],
+];
+function statsCard(r) {
+  const k = card("All stats", "Same names as --sort and the exports");
+  const fmtStat = (v, f) => f === "int" ? int(v) : f === "%" ? num(v) + "%" : f === "%4" ? num(v, 4) + "%" : f === "s" ? `${num(v, 0)}s` : num(v);
+  k.body.append(h("div", { class: "stats" }, STAT_GROUPS.map(([title, rows]) => h("div", {},
+    h("h3", {}, title),
+    rows.map(([key, label, f]) => h("div", { class: "row" }, h("span", {}, label, h("code", {}, key)), h("b", {}, fmtStat(r[key], f))))))));
+  return k.el;
+}
+
+function tradesCard(trades) {
+  const list = trades.list || [], from = trades.from || 0, pnl = trades.pnl || [];
+  const k = card("Trades", list.length < trades.total ? `Last ${int(list.length)} of ${int(trades.total)}, newest first` : `${int(trades.total)} closed, newest first`);
+  if (!list.length) { k.body.append(h("div", { class: "empty" }, "No closed trades")); return k.el; }
+  const per = 25, pages = Math.ceil(list.length / per);
+  let page = 0;
+  const tbody = h("tbody"), info = h("span"), prev = h("button", { class: "btn" }, "‹ Newer"), next = h("button", { class: "btn" }, "Older ›");
+  function render() {
+    tbody.replaceChildren();
+    for (let j = page * per; j < Math.min(list.length, (page + 1) * per); j++) {
+      const i = list.length - 1 - j, [op, cl, side, qty, entry, exit, reason] = list[i], p = pnl[from + i];
+      tbody.append(h("tr", {},
+        h("td", { class: "dim" }, int(from + i + 1)),
+        h("td", { class: "l" }, side ? "short" : "long"),
+        h("td", { class: "l" }, datetime(op)), h("td", { class: "l" }, datetime(cl)), h("td", {}, duration(cl - op)),
+        h("td", {}, +(+qty).toPrecision(6)), h("td", {}, num(entry)), h("td", {}, num(exit)),
+        h("td", { class: cls(p) }, signed(p)),
+        h("td", { class: "l dim" }, REASONS[reason] || "")));
+    }
+    info.textContent = `${page + 1} / ${pages}`;
+    prev.disabled = page === 0; next.disabled = page >= pages - 1;
+  }
+  prev.addEventListener("click", () => { page--; render(); });
+  next.addEventListener("click", () => { page++; render(); });
+  render();
+  k.body.append(
+    h("div", { class: "table-wrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, ["#", "Side", "Opened", "Closed", "Held", "Qty", "Entry", "Exit", "PnL", "Closed by"]
+        .map((t, i) => h("th", { class: [1, 2, 3, 9].includes(i) ? "l" : "" }, t)))),
+      tbody)),
+    pages > 1 ? h("div", { class: "pager" }, prev, info, next) : null);
+  return k.el;
+}
+
+function runSections(run, split) {
+  equitySection(run, split);
+  app.append(h("div", { class: "grid2" }, histogramCard(run.trades.pnl, run.trades.total), monthsCard(run.months)));
+  app.append(statsCard(run.stats));
+  app.append(tradesCard(run.trades));
+}
+
+// ---------- sweep ----------
+const COL_LABEL = { return_pct: "Return %", max_dd_pct: "Max DD %", sharpe: "Sharpe", trades: "Trades", win_rate: "Win %",
+  profit_factor: "PF", breakeven_fee: "BE fee %", avg_trade_pct: "Avg trade %", equity: "Equity" };
+const colFmt = (key, v) => key === "trades" ? int(v) : key === "breakeven_fee" || key === "avg_trade_pct" ? num(v, 4) : key === "equity" ? num(v, 0) : num(v);
+
+function sweepSection(s) {
+  const params = s.params, np = params.length, cols = s.cols.slice(0, -1), sortKey = s.sort;
+  const sortIdx = s.cols.length - 1;
+  const rows = s.rows.map((r, i) => ({ rank: i + 1, p: r.slice(0, np), v: Object.fromEntries(s.cols.map((c, j) => [c, r[np + j]])), test: s.test[i] }));
+  const best = rows[0];
+
+  // tiles
+  const dsrKind = !fin(s.dsr) ? null : s.dsr >= .95 ? "good" : s.dsr >= .5 ? "caution" : "bad";
+  const pboKind = !fin(s.pbo) ? null : s.pbo <= .2 ? "good" : s.pbo <= .5 ? "caution" : "bad";
+  app.append(h("div", { class: "tiles" },
+    tile("Combos", int(s.combos), params.map(p => `${p.name} ${+p.min}→${+p.max}`).join(" · ")),
+    tile("Best", best ? params.map((p, i) => `${p.name}=${+best.p[i]}`).join(" ") : "—", `by ${sortKey}${s.split ? " on train" : ""}`),
+    h("div", { class: "tile" }, h("div", { class: "label" }, "Deflated Sharpe"), h("div", { class: "value" }, fin(s.dsr) ? num(s.dsr) : "—"),
+      dsrKind ? verdict(dsrKind, dsrKind === "good" ? "Likely real, not luck" : dsrKind === "caution" ? "Could be luck" : "Likely luck")
+        : h("div", { class: "sub" }, "Needs 2+ combos"),
+      fin(s.noise) ? h("div", { class: "sub" }, `luckiest of ${int(s.combos)} noise strats ≈ ${num(s.noise)}`) : null),
+    h("div", { class: "tile" }, h("div", { class: "label" }, "PBO"), h("div", { class: "value" }, fin(s.pbo) ? num(s.pbo) : "—"),
+      pboKind ? verdict(pboKind, pboKind === "good" ? "Picking holds up" : pboKind === "caution" ? "Picking is shaky" : "Overfit") : h("div", { class: "sub" }, "Run with --pbo 16"),
+      fin(s.pbo) ? h("div", { class: "sub" }, `best on train fell below median in ${num(s.pbo * 100, 0)}% of ${int(s.splits)} splits`) : null)));
+
+  if (!rows.length) return;
+  if (np === 1) app.append(paramLine(params[0], rows, s.cols, sortKey));
+  else app.append(heatmap(params, rows, s.cols, sortKey));
+  app.append(combosTable(params, rows, cols, s));
+}
+
+function statSelect(colsAll, initial, onChange) {
+  const sel = h("select", { class: "btn", "aria-label": "Stat" }, [...new Set(colsAll)].map(c => h("option", { value: c, selected: c === initial || null }, COL_LABEL[c] || c)));
+  sel.addEventListener("change", () => onChange(sel.value));
+  return sel;
+}
+
+function paramLine(param, rows, colsAll, sortKey) {
+  let key = sortKey;
+  const pts = rows.map(r => [r.p[0], r]).sort((a, b) => a[0] - b[0]);
+  const k = card(`${COL_LABEL[sortKey] || sortKey} by ${param.name}`, "Every combination of the sweep. Look for a smooth plateau, a single lone spike is untrustworthy.",
+    h("div", { class: "controls" }, h("label", { class: "ctl" }, "Stat", statSelect(colsAll, key, v => { key = v; title.textContent = `${COL_LABEL[v] || v} by ${param.name}`; draw(); }))));
+  const title = k.el.querySelector("h2");
+  const box = h("div", { class: "chart" }), cv = h("canvas", { role: "img", "aria-label": "Stat by parameter" });
+  box.append(cv); k.body.append(box);
+  const tip = tooltip(box);
+  let hover = -1, geo;
+  function draw() {
+    const { ctx, w, h: H } = sizeCanvas(cv, 260);
+    const P = { l: 60, r: 16, t: 14, b: 28 }, pw = w - P.l - P.r, ph = H - P.t - P.b;
+    const vals = pts.map(p => p[1].v[key]).filter(fin);
+    let lo = Math.min(...vals), hi = Math.max(...vals); if (lo === hi) { lo -= 1; hi += 1; }
+    const py = (hi - lo) * .08; lo -= py; hi += py;
+    const x0 = pts[0][0], x1 = pts[pts.length - 1][0] === x0 ? x0 + 1 : pts[pts.length - 1][0];
+    const X = x => P.l + (x - x0) / (x1 - x0) * pw, Y = v => P.t + (1 - (v - lo) / (hi - lo)) * ph;
+    geo = { X, P, pw };
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (const t of niceTicks(lo, hi, 4)) {
+      const y = Math.round(Y(t)) + .5;
+      ctx.strokeStyle = css("--grid"); ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(w - P.r, y); ctx.stroke();
+      ctx.fillStyle = css("--text-3"); ctx.fillText(compact(t), P.l - 8, y);
+    }
+    if (lo < 0 && hi > 0) { const y = Math.round(Y(0)) + .5; ctx.strokeStyle = css("--text-3"); ctx.globalAlpha = .5; ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(w - P.r, y); ctx.stroke(); ctx.globalAlpha = 1; }
+    ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = css("--text-3");
+    let lastX = -1e9;
+    for (const t of niceTicks(x0, x1, Math.max(2, Math.floor(pw / 70)))) {
+      const x = X(t), label = String(+t.toPrecision(6)), tw = ctx.measureText(label).width;
+      if (x - tw / 2 < lastX + 8 || x < P.l - 1 || x > w - P.r + 1) continue;
+      ctx.fillText(label, x, P.t + ph + 8); lastX = x + tw / 2;
+    }
+    const path = new Path2D(); let on = false;
+    for (const [x, r] of pts) { const v = r.v[key]; if (!fin(v)) { on = false; continue; } if (on) path.lineTo(X(x), Y(v)); else { path.moveTo(X(x), Y(v)); on = true; } }
+    ctx.strokeStyle = css("--accent"); ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke(path);
+    const showDots = pts.length <= 60;
+    pts.forEach(([x, r], i) => {
+      const v = r.v[key];
+      if (!fin(v) || !(showDots || i === hover || r.rank === 1)) return;
+      ctx.beginPath(); ctx.arc(X(x), Y(v), r.rank === 1 || i === hover ? 5 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = css("--accent"); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css("--surface"); ctx.stroke();
+      if (r.rank === 1) {
+        const right = X(x) < P.l + pw / 2;
+        ctx.fillStyle = css("--text-2"); ctx.textAlign = right ? "left" : "right"; ctx.textBaseline = "middle";
+        ctx.fillText("top", X(x) + (right ? 10 : -10), Y(v));
+      }
+    });
+  }
+  cv.addEventListener("pointermove", e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let bi = -1, bd = Infinity;
+    pts.forEach(([x], i) => { const d = Math.abs(geo.X(x) - mx); if (d < bd) { bd = d; bi = i; } });
+    if (bi < 0 || mx < geo.P.l - 10) { hover = -1; tip.hide(); draw(); return; }
+    hover = bi; draw();
+    const row = pts[bi][1];
+    tip.show(mx, my, `${param.name} = ${+pts[bi][0]}`, [[COL_LABEL[key] || key, colFmt(key, row.v[key]), css("--accent")], ["Rank", "#" + row.rank, null]]);
+  });
+  cv.addEventListener("pointerleave", () => { hover = -1; tip.hide(); draw(); });
+  onRedraw(draw);
+  return k.el;
+}
+
+function heatmap(params, rows, colsAll, sortKey) {
+  let px = 0, py = 1, key = sortKey;
+  const opts = (sel) => params.map((p, i) => h("option", { value: i, selected: i === sel || null }, p.name));
+  const xSel = h("select", { class: "btn", "aria-label": "X parameter" }, opts(px)), ySel = h("select", { class: "btn", "aria-label": "Y parameter" }, opts(py));
+  const k = card("Parameter map", params.length > 2 ? "Best value over the other params for each cell. Look for broad bright areas, not single hot cells." : "Look for broad bright areas, not single hot cells.",
+    h("div", { class: "controls" },
+      h("label", { class: "ctl" }, "Stat", statSelect(colsAll, key, v => { key = v; build(); })),
+      h("label", { class: "ctl" }, "X", xSel), h("label", { class: "ctl" }, "Y", ySel)));
+  xSel.addEventListener("change", () => { px = +xSel.value; if (px === py) { py = (px + 1) % params.length; ySel.value = py; } build(); });
+  ySel.addEventListener("change", () => { py = +ySel.value; if (px === py) { px = (py + 1) % params.length; xSel.value = px; } build(); });
+  const box = h("div", { class: "chart" }), cv = h("canvas", { role: "img", "aria-label": "Heatmap of the stat over two parameters" });
+  const legend = h("div", { class: "colorbar" });
+  box.append(cv); k.body.append(box, legend);
+  const tip = tooltip(box);
+  let grid, xv, yv, lo, hi, hover = null, geo, bestCell;
+  const valuesOf = i => [...new Set(rows.map(r => r.p[i]))].sort((a, b) => a - b);
+  function build() {
+    xv = valuesOf(px); yv = valuesOf(py);
+    const xi = new Map(xv.map((v, i) => [v, i])), yi = new Map(yv.map((v, i) => [v, i]));
+    grid = Array.from({ length: yv.length }, () => new Array(xv.length).fill(null));
+    for (const r of rows) {
+      const v = r.v[key]; if (!fin(v)) continue;
+      const a = yi.get(r.p[py]), b = xi.get(r.p[px]);
+      if (grid[a][b] === null || v > grid[a][b].v) grid[a][b] = { v, r };
+    }
+    lo = Infinity; hi = -Infinity; bestCell = null;
+    grid.forEach((row, a) => row.forEach((c, b) => { if (!c) return; if (c.v < lo) lo = c.v; if (c.v > hi) { hi = c.v; bestCell = [a, b]; } }));
+    draw();
+  }
+  // stats with a break-even point diverge around it (losers red), the rest are sequential
+  const center = () => ({ equity: (D.config || {}).balance, return_pct: 0, sharpe: 0, avg_trade_pct: 0, profit_factor: 1 })[key];
+  const color = v => {
+    const c = center();
+    if (fin(c)) { const m = Math.max(Math.abs(lo - c), Math.abs(hi - c)) || 1; return diverge((v - c) / m); }
+    return diverge(hi === lo ? 1 : (v - lo) / (hi - lo));
+  };
+  function draw() {
+    const nx = xv.length, ny = yv.length;
+    const width = Math.max(200, cv.parentElement.clientWidth);
+    const P = { l: 56, r: 8, t: 6, b: 34 };
+    const cw = (width - P.l - P.r) / nx, ch = Math.max(6, Math.min(34, cw, 520 / ny));
+    const { ctx, w } = sizeCanvas(cv, P.t + ch * ny + P.b);
+    geo = { P, cw, ch, nx, ny };
+    const gap = Math.min(cw, ch) > 10 ? 2 : Math.min(cw, ch) > 4 ? 1 : 0;
+    for (let a = 0; a < ny; a++) for (let b = 0; b < nx; b++) {
+      const c = grid[a][b], x = P.l + b * cw, y = P.t + (ny - 1 - a) * ch;
+      ctx.fillStyle = c ? color(c.v) : css("--surface-2");
+      ctx.beginPath();
+      if (ctx.roundRect && gap) ctx.roundRect(x + gap / 2, y + gap / 2, cw - gap, ch - gap, Math.min(4, (cw - gap) / 3, (ch - gap) / 3)); else ctx.rect(x, y, cw - gap, ch - gap);
+      ctx.fill();
+    }
+    const ring = (a, b, col) => {
+      const x = P.l + b * cw, y = P.t + (ny - 1 - a) * ch;
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, Math.max(2, cw - 2), Math.max(2, ch - 2));
+    };
+    if (bestCell) ring(bestCell[0], bestCell[1], css("--text"));
+    if (hover) ring(hover[0], hover[1], css("--text-2"));
+    ctx.fillStyle = css("--text-3"); ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const xStep = Math.max(1, Math.ceil(40 / cw)), yStep = Math.max(1, Math.ceil(16 / ch));
+    for (let b = 0; b < nx; b += xStep) ctx.fillText(String(+(+xv[b]).toPrecision(6)), P.l + (b + .5) * cw, P.t + ny * ch + 6);
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let a = 0; a < ny; a += yStep) ctx.fillText(String(+(+yv[a]).toPrecision(6)), P.l - 8, P.t + (ny - 1 - a + .5) * ch);
+    ctx.fillStyle = css("--text-2"); ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText(params[px].name, P.l + nx * cw / 2, P.t + ny * ch + P.b);
+    ctx.save(); ctx.translate(12, P.t + ny * ch / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = "middle"; ctx.fillText(params[py].name, 0, 0); ctx.restore();
+    // legend
+    const stops = [lo, (lo + hi) / 2, hi].map(color);
+    const c = center();
+    legend.replaceChildren(h("span", {}, colFmt(key, lo)), h("div", { class: "bar", style: `background:linear-gradient(90deg,${stops.join(",")})` }), h("span", {}, colFmt(key, hi)),
+      h("span", { class: "hint" }, `${COL_LABEL[key] || key}${fin(c) ? ` · gray = ${colFmt(key, c)}, red = below` : ""}`));
+  }
+  cv.addEventListener("pointermove", e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const b = Math.floor((mx - geo.P.l) / geo.cw), a = geo.ny - 1 - Math.floor((my - geo.P.t) / geo.ch);
+    const c = a >= 0 && a < geo.ny && b >= 0 && b < geo.nx ? grid[a][b] : null;
+    if (!c) { hover = null; tip.hide(); draw(); return; }
+    hover = [a, b]; draw();
+    const rr = c.r;
+    tip.show(mx, my, params.map((p, i) => `${p.name}=${+rr.p[i]}`).join("  "),
+      [[COL_LABEL[key] || key, colFmt(key, c.v), null], ["Return", pct(rr.v.return_pct), null], ["Max DD", pct(rr.v.max_dd_pct), null], ["Rank", "#" + rr.rank, null]]);
+  });
+  cv.addEventListener("pointerleave", () => { hover = null; tip.hide(); draw(); });
+  build();
+  onRedraw(draw);
+  return k.el;
+}
+
+function combosTable(params, rows, cols, s) {
+  const hasTest = s.split && s.test && s.test.length;
+  const shown = 100;
+  const k = card("Combos", `${rows.length > shown ? `Top ${shown} of ${int(rows.length)}` : int(rows.length) + " combos"}, click a column to sort${hasTest ? ". Test columns: the top 10 rerun on bars they never saw" : ""}`);
+  let sortBy = null, dir = -1;
+  const thead = h("thead"), tbody = h("tbody");
+  const colsAll = [...params.map((p, i) => ["p" + i, p.name, "param"]), ...cols.map(c => ["v:" + c, COL_LABEL[c] || c, ""]),
+    ...(hasTest ? [["t0", "Test return %", "sep"], ["t1", "Test DD %", ""], ["t2", "Test sharpe", ""]] : [])];
+  const val = (r, id) => id[0] === "p" ? r.p[+id.slice(1)] : id[0] === "v" ? r.v[id.slice(2)] : r.test ? r.test[+id.slice(1)] : NaN;
+  function render() {
+    const list = sortBy ? [...rows].sort((a, b) => { const x = val(a, sortBy), y = val(b, sortBy); return fin(x) && fin(y) ? (x - y) * dir : fin(x) ? -1 : 1; }) : rows;
+    thead.replaceChildren(h("tr", {}, h("th", {}, "#"), colsAll.map(([id, label, c]) =>
+      h("th", { class: `sortable ${c}`, onclick: () => { if (sortBy === id) dir = -dir; else { sortBy = id; dir = -1; } render(); } },
+        label, h("span", { class: "arrow" }, sortBy === id ? (dir < 0 ? "↓" : "↑") : "")))));
+    tbody.replaceChildren(...list.slice(0, shown).map(r => h("tr", {},
+      h("td", { class: "dim" }, r.rank),
+      colsAll.map(([id, , c]) => {
+        const v = val(r, id);
+        if (id[0] === "p") return h("td", { class: "param" }, String(+v));
+        const key = id[0] === "v" ? id.slice(2) : ["return_pct", "max_dd_pct", "sharpe"][+id.slice(1)];
+        const colored = key === "return_pct";
+        return h("td", { class: `${c} ${colored ? cls(v) : ""} ${fin(v) ? "" : "dim"}` }, fin(v) ? colFmt(key, v) : "—");
+      }))));
+  }
+  render();
+  k.body.append(h("div", { class: "table-wrap" }, h("table", {}, thead, tbody)));
+  return k.el;
+}
+
+// ---------- theme ----------
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+function toggleTheme() {
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("zbt-theme", next); } catch (e) {}
+  redrawAll();
+}
+try { const t = localStorage.getItem("zbt-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawAll);
+
+// ---------- page ----------
+if (!ZB) {
+  app.append(h("div", { class: "empty" }, "No data in this report."));
+} else {
+  header();
+  if (D.sweep) {
+    if (D.run) warnings(D.run.stats, "Top combo: ");
+    sweepSection(D.sweep);
+    if (D.run) {
+      const s = D.sweep, best = s.rows[0];
+      app.append(h("h2", { class: "section-title" }, "Top combo"),
+        h("div", { class: "section-sub" }, `${best ? s.params.map((p, i) => `${p.name}=${+best[i]}`).join(" ") + " · " : ""}rerun over all ${int(D.bars)} bars${s.split ? ", train and test (shaded)" : ""}`));
+      kpis(D.run.stats);
+      runSections(D.run, s.split ? s.split_at : 0);
+    }
+  } else if (D.run) {
+    warnings(D.run.stats, "");
+    kpis(D.run.stats);
+    runSections(D.run, 0);
+  }
+  app.append(h("footer", {}, `zerobt ${D.version || ""} · github.com/ctrlcq/zerobt`));
+  redrawAll();
+}
+</script>
+</body>
+</html>

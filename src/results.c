@@ -28,6 +28,7 @@ void write_csv(FILE *f, struct account *acc, trade_sum *t);
 bool ends_with(const char *s, const char *ext);
 int by_value(const void *a, const void *b);
 int fit_width(int margin, int max);
+void print_checks(struct account *acc, double bar_seconds);
 
 struct { const char *red, *green, *yellow, *dim, *bold, *off; } color;
 
@@ -181,6 +182,7 @@ void print_results(struct results *r, struct account *acc){
     printf("  %-14s %12s %9.4f%%  %snet, of the trade's size%s\n", "avg trade", "", r->avg_trade_pct, color.dim, color.off);
     printf("  %-14s %12.2f\n", "profit factor", r->profit_factor);
     printf("  %-14s %s%12.2f%s / %s%.2f%s\n", "best / worst", color.green, r->best, color.off, color.red, r->worst, color.off);
+    print_checks(acc, r->bar_seconds);
     if(r->open_positions)
         printf("  %-14s %12.2f   %s%.0f still open (unrealized), not in trade stats%s\n",
                "open", r->unrealized, color.dim, r->open_positions, color.off);
@@ -217,6 +219,28 @@ void print_results(struct results *r, struct account *acc){
 
     histogram(acc, t);
     free(t);
+}
+
+void print_checks(struct account *acc, double bar_seconds){
+    int n = acc->closed.len, added = 0;
+    if(!n || bar_seconds <= 0) return;
+    double *held = malloc(sizeof(double) * n);
+    int reasons[CLOSE_REASON_LIQUIDATED + 1] = {0};
+    for(int i = 0; i < n; i++){
+        position *p = &acc->closed.items[i];
+        held[i] = (double)(p->closed_at - p->opened_at) / bar_seconds;
+        if(p->close_reason <= CLOSE_REASON_LIQUIDATED) reasons[p->close_reason]++;
+        if(p->total_qty > p->starting_qty) added++;
+    }
+    qsort(held, n, sizeof(double), by_value);
+
+    printf("  %-14s %12.1f   %smedian, max %.1f, in bars%s\n", "held", held[n / 2], color.dim, held[n - 1], color.off);
+    printf("  %-14s %12s  ", "exits", "");
+    for(int k = 1; k <= CLOSE_REASON_LIQUIDATED; k++)
+        if(reasons[k]) printf(" %s %d", reason_names[k], reasons[k]);
+    printf("\n  %-14s %12d   %sentered more than once (same-side orders net into one position)%s\n",
+           "added to", added, color.dim, color.off);
+    free(held);
 }
 
 void meter(double frac, const char *col){

@@ -38,6 +38,9 @@ trades 2596
   avg trade                     -0.0020%  net, of the trade's size
   profit factor          0.98
   best / worst        1317.76 / -276.70
+  held                    4.0   median, max 111.0, in bars
+  exits                         manual 2596
+  added to                  0   entered more than once (same-side orders net into one position)
   open                  26.91   1 still open (unrealized), not in trade stats
 ```
 
@@ -62,6 +65,9 @@ Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
 | Break-even fee | `(profit + fees) / value of all fills`: the fee per fill (same unit as `--fee`) that would make net profit 0, keeping the same trades and slippage |
 | Avg trade | net PnL of closed trades / their entry value, so a trade counts by its size |
 | Profit factor | gross wins / gross losses (`inf` with no losses) |
+| Held | closed trades' `closed_at - opened_at` in bars, median and max. 0 = closed in the bar it opened |
+| Exits | closed trades per `reason` (see export below). `market`/`order` = closed by an opposite order |
+| Added to | closed trades with `total_qty > starting_qty`. Held, exits and added to are just sanity checks. For example a max held way past your exit rule, an exit reason you never coded, or adds you didn't plan mean a bug in the strategy |
 | Histogram | range = 1st..99th percentile, outliers go in the outer rows, 0 is always a row edge |
 
 Verified against an independent Python recompute from the exported JSON (`max_dd`, Sharpe, win rate, avg win/loss, PF, best/worst all match).

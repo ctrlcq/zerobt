@@ -34,6 +34,9 @@ void zb_step(uint32_t i);
 
 uint32_t zb_bars(void);
 const double *zb_series(int col);
+const double *zb_series_named(const char *name);
+int zb_series_count(void);
+const char *zb_series_name(int i);
 const char *zb_error(void);
 
 double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3);

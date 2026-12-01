@@ -59,6 +59,17 @@ static int expose_bars(JSContext *ctx, JSValue global, struct data *d){
     err |= set_series(ctx, global, "low",    d->l, n);
     err |= set_series(ctx, global, "close",  d->c, n);
     err |= set_series(ctx, global, "volume", d->v, n);
+
+    for(int k = 0; k < d->extra && !err; k++){
+        JSAtom atom = JS_NewAtom(ctx, d->names[k]);
+        int used = JS_HasProperty(ctx, global, atom);
+        JS_FreeAtom(ctx, atom);
+        if(used){
+            fprintf(stderr, "--series %s: name already used by js or zbt, pick another\n", d->names[k]);
+            return -2;
+        }
+        err |= set_series(ctx, global, d->names[k], d->x[k], n);
+    }
     return err;
 }
 
@@ -165,8 +176,9 @@ int js_load_strategy(struct data *d, const char *path){
                           "globalThis.day = t => Math.floor(t / 86400);";
     JS_FreeValue(ctx, JS_Eval(ctx, time_js, strlen(time_js), "<time>", JS_EVAL_TYPE_GLOBAL));
 
-    if (expose_bars(ctx, global, d)) {
-        print_exception(ctx);
+    int exposed_err = expose_bars(ctx, global, d);
+    if (exposed_err) {
+        if(exposed_err == -1) print_exception(ctx);
         free(src);
         return -1;
     }
@@ -176,6 +188,7 @@ int js_load_strategy(struct data *d, const char *path){
     int count = 0;
     for(int i = 0; i < exposed_count && count < MAX_NAMES; i++) names[count++] = exposed[i];
     for(int i = 0; i < ta_count() && count < MAX_NAMES; i++) names[count++] = ta_name(i);
+    for(int k = 0; k < d->extra && count < MAX_NAMES; k++) names[count++] = d->names[k];
 
     size_t wrapped_len;
     char *wrapped = wrap_source(src, src_len, names, count, &wrapped_len);

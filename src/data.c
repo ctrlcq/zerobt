@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+#include <math.h>
+#include <stdbool.h>
 #include "cJSON.h"
 
 static int bad_candle(double o, double *h, double *l, double c){
@@ -72,6 +75,7 @@ int alloc_data(struct data *d, uint32_t count){
     if (!d->buf) return 1;
     d->length = count;
     d->level = LEVEL_OHLC;
+    d->extra = 0;
     set_columns(d, count);
     return 0;
 }
@@ -83,13 +87,120 @@ struct data data_slice(const struct data *d, uint32_t from, uint32_t to){
     s.warmup = d->warmup + from;
     s.t += from; s.o += from; s.h += from;
     s.l += from; s.c += from; s.v += from;
+    for(int k = 0; k < s.extra; k++) s.x[k] += from;
     return s;
 }
 
 void free_data(struct data *d){
     free(d->buf);
+    for(int k = 0; k < d->extra; k++) free(d->x[k]);
     d->buf = NULL;
     d->length = 0;
+    d->extra = 0;
+}
+
+const double *find_series(const struct data *d, const char *name){
+    for(int k = 0; k < d->extra; k++){
+        if(strcmp(d->names[k], name) == 0) return d->x[k];
+    }
+    return NULL;
+}
+
+static bool ident(const char *s){
+    if(!*s || strlen(s) >= 32 || isdigit((unsigned char)*s)) return false;
+    for(; *s; s++){
+        if(!isalnum((unsigned char)*s) && *s != '_') return false;
+    }
+    return true;
+}
+
+int read_series(const char *arg, struct data *d){
+    const char *eq = strchr(arg, '=');
+    char name[32] = {0};
+    if(!eq || eq - arg >= 32 || (memcpy(name, arg, eq - arg), !ident(name))){
+        fprintf(stderr, "--series wants name=file.csv, the name like funding (letters, digits, _)\n");
+        return 1;
+    }
+    const char *path = eq + 1;
+    if(find_series(d, name)){
+        fprintf(stderr, "--series %s given twice\n", name);
+        return 1;
+    }
+    if(d->extra == MAX_SERIES){
+        fprintf(stderr, "at most %d --series\n", MAX_SERIES);
+        return 1;
+    }
+
+    FILE *f = fopen(path, "r");
+    if(!f){ perror(path); return 1; }
+
+    double *x = malloc(sizeof(double) * (d->length ? d->length : 1));
+    if(!x){ fclose(f); return 1; }
+
+    // bar length = smallest gap
+    double bar = 0;
+    for(uint32_t i = 1; i < d->length; i++){
+        double gap = d->t[i] - d->t[i - 1];
+        if(gap > 0 && (bar == 0 || gap < bar)) bar = gap;
+    }
+
+    char line[256];
+    uint32_t i = 0;
+    size_t rows = 0, n = 0;
+    double value = NAN, prev = -INFINITY, first = NAN, last = NAN;
+
+    while(fgets(line, sizeof line, f)){
+        n++;
+        char *end;
+        double t = strtod(line, &end);
+        if(end == line || *end != ','){
+            if(rows == 0 && n == 1) continue; // header
+            fprintf(stderr, "%s:%zu: want time,value\n", path, n);
+            goto fail;
+        }
+        double v = strtod(end + 1, &end);
+        while(*end == ' ' || *end == '\r' || *end == '\n') end++;
+        if(*end){
+            fprintf(stderr, "%s:%zu: want time,value (one value column)\n", path, n);
+            goto fail;
+        }
+
+        t = t > 1e14 ? t / 1e6 : t > 1e11 ? t / 1e3 : t;
+        if(t <= prev){
+            fprintf(stderr, "%s:%zu: times must go up\n", path, n);
+            goto fail;
+        }
+        prev = t;
+        if(rows++ == 0) first = t;
+        last = t;
+
+        // every bar that closes before this row keeps the value so far
+        for(; i < d->length && d->t[i] + bar < t; i++) x[i] = value;
+        value = v;
+    }
+    for(; i < d->length; i++) x[i] = value;
+    fclose(f);
+
+    if(rows == 0){
+        fprintf(stderr, "%s: no rows\n", path);
+        free(x);
+        return 1;
+    }
+
+    snprintf(d->names[d->extra], 32, "%s", name);
+    d->x[d->extra++] = x;
+
+    uint32_t from = 0;
+    while(from < d->length && x[from] != x[from]) from++;
+    printf("series %s: %zu rows, known from bar %u\n", name, rows, from);
+    if(d->length && first > d->t[0] + bar) printf("  warning: %s starts after the data, NaN until bar %u\n", name, from);
+    if(d->length && last + 7 * 86400 < d->t[d->length - 1]) printf("  warning: %s ends more than a week before the data (the last value is held)\n", name);
+    return 0;
+
+fail:
+    fclose(f);
+    free(x);
+    return 1;
 }
 
 int write_bin(const char *path, const struct data *d){

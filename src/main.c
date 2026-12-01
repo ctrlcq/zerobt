@@ -37,6 +37,8 @@ int main(int argc, char* argv[]){
     double start_balance = NAN, slippage = NAN, fee = NAN, split = 0;
     int threads = sysconf(_SC_NPROCESSORS_ONLN), pbo = 0, walk = 0;
     int positional = 0;
+    const char *series[MAX_SERIES];
+    int series_count = 0;
     for(int i = 1; i < argc; i++){
         if(strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0){
             printf("zbt %s\n", ZB_VERSION);
@@ -77,6 +79,12 @@ int main(int argc, char* argv[]){
                 fprintf(stderr, "--walk must be at least 1 step (like 5)\n");
                 return 1;
             }
+        }else if(strcmp(argv[i], "--series") == 0 && i + 1 < argc){
+            if(series_count == MAX_SERIES){
+                fprintf(stderr, "at most %d --series\n", MAX_SERIES);
+                return 1;
+            }
+            series[series_count++] = argv[++i];
         }else if(strcmp(argv[i], "--threads") == 0 && i + 1 < argc){
             threads = atoi(argv[++i]);
         }else if(positional == 0){
@@ -88,7 +96,7 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
     if(baseline && (sweeping || split)){
@@ -128,6 +136,12 @@ int main(int argc, char* argv[]){
         data_path = fetched;
     }
     if(read_data(data_path, &d)) return 1;
+    for(int i = 0; i < series_count; i++){
+        if(read_series(series[i], &d)){
+            free_data(&d);
+            return 1;
+        }
+    }
     uint64_t read = get_microseconds();
     printf("read in %zums (%zuus) \n", (read-start)/1000, read-start);
 

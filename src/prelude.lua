@@ -3,6 +3,9 @@ ffi.cdef[[
 void zb_step(uint32_t i);
 uint32_t zb_bars(void);
 const double *zb_series(int col);
+int zb_series_count(void);
+const char *zb_series_name(int i);
+const double *zb_series_named(const char *name);
 const char *zb_error(void);
 double zb_ta(int indicator, const double *series, double p0, double p1, double p2, double p3);
 void zb_ta_all(int indicator, const double *series, double *out, double p0, double p1, double p2, double p3);
@@ -46,6 +49,15 @@ volume = C.zb_series(5)
 function hour(t) return t % 86400 / 3600 end                 -- 13.5 = 13:30
 function weekday(t) return (math.floor(t / 86400) + 3) % 7 end -- 0 = monday .. 6 = sunday
 function day(t) return math.floor(t / 86400) end               -- changes at 00:00
+
+-- --series
+local function series()
+    for i = 0, C.zb_series_count() - 1 do
+        local name = ffi.string(C.zb_series_name(i))
+        if _G[name] ~= nil then error("--series " .. name .. ": name already used by lua or zbt, pick another", 0) end
+        _G[name] = C.zb_series_named(name)
+    end
+end
 
 -- sl/tp can be a price or { price = , qty = }
 local function bracket(v)
@@ -131,6 +143,7 @@ local function logger(style)
     end
 end
 console = { log = logger("0"), debug = logger("90"), warn = logger("3;33"), error = logger("1;31") }
+series()
 
 -- load compiles the strategy and returns a fn that does 1 backtest
 -- keep bar loop in lua so jit can compile all of it (and stay compield between runs)

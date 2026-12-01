@@ -30,3 +30,4 @@ zbt fetch binance ETHUSDT 4h 2025-01 --market um --out eth.bin
 
 - **`.json`:** `{"candles": [[t, o, h, l, c, v], ...]}`. zbt also writes a `.bin` next to it, so pass that next time
 - **`.bin`:** the format is in [engine](engine.md#data-format). `bench/to_bin.py` shows how to write one
+- **Extra series** (funding, open interest, etc..) a `time,value` csv passed with `--series name=file.csv`. Each row counts as known at the **close** of the bar it falls in, so the time must be when the value became known. See [strategies](strategies.md#api-js--lua)

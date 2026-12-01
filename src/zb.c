@@ -67,6 +67,18 @@ const double *zb_series(int col){
     return NULL;
 }
 
+const double *zb_series_named(const char *name){
+    return find_series(zb.data, name);
+}
+
+int zb_series_count(void){
+    return zb.data->extra;
+}
+
+const char *zb_series_name(int i){
+    return zb.data->names[i];
+}
+
 // returns  and clears last error (null = none)
 const char *zb_error(void){
     const char *e = zb.error;

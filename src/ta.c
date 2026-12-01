@@ -211,16 +211,32 @@ line *compute_line(int indicator, const void *key, const double *series, size_t 
     series -= warm;
     n += warm;
 
-    double *values = malloc(sizeof(double) * n * ta_outputs(indicator));
-    if(!values){
+    // skip nans to avoid poisoning all the values after
+    int outputs = ta_outputs(indicator);
+    size_t skip = 0;
+    while(skip < n && series[skip] != series[skip]) skip++;
+
+    double *values = malloc(sizeof(double) * n * outputs);
+    double *part = skip ? malloc(sizeof(double) * ((n - skip) ? n - skip : 1) * outputs) : values;
+    if(!values || !part){
+        free(values);
+        if(skip) free(part);
         *err = "out of memory";
         return NULL;
     }
 
-    *err = indicators[indicator].fn(series, n, params, values);
+    *err = indicators[indicator].fn(series + skip, n - skip, params, part);
     if(*err){
         free(values);
+        if(skip) free(part);
         return NULL;
+    }
+    if(skip){
+        for(int k = 0; k < outputs; k++){
+            for(size_t i = 0; i < skip; i++) values[k * n + i] = NAN;
+            memcpy(values + k * n + skip, part + k * (n - skip), sizeof(double) * (n - skip));
+        }
+        free(part);
     }
 
     line new_line = {
@@ -255,6 +271,9 @@ line *find_line(int indicator, const void *key, double *params){
 
 bool data_column(const double *series){
     struct data *d = zb_data();
+    for(int k = 0; k < d->extra; k++){
+        if(series == d->x[k]) return true;
+    }
     return series == d->t || series == d->o || series == d->h
         || series == d->l || series == d->c || series == d->v;
 }

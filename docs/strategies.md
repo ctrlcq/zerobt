@@ -178,6 +178,21 @@ Then `sma(hl2, 10)` like any column. Value `j` may only use bars `<= j`, or the 
 
 `time[i]` is when bar `i` **opens**, and an order placed in it fills at the next bar's open. On 15m bars, `hour(time[i]) == 13.75` is the bar from 13:45 to 14:00, and orders from it fill at 14:00. A range like 13:30–14:00 is `hour(t) >= 13.5 and hour(t) < 14`, never an `==`.
 
+**Extra series** (`--series name=file.csv`):
+
+```
+zbt binance-um:BTCUSDT:1h:2020-01:2024-12 strategy.lua --series funding=funding.csv
+```
+
+The file has two columns, `time,value`, one row per value (a header line is skipped). Times can be in seconds, ms or µs, and must go up. The name becomes a global like `close`: `funding[i]` in JS and Lua, `zb_series_named("funding")` in C (NULL if not given). Up to 8.
+
+> [!IMPORTANT]
+> **A row counts as known at the close of the bar its time falls in.** On bar `i`, `funding[i]` is the last row with `time <= time[i] + bar length` (the moment `update(i)` runs). So the time column must be **when the value became known**, not the start of the period it describes. For example a daily value stamped 00:00 that is really only known at 23:59 leaks the whole day into the past.
+
+- Before the first row it's NaN. After the last row the last value is held. zbt warns about both.
+- Indicators work on it (`sma(funding, 24)`), and skip the NaNs before the first row
+- One value column per file for now
+
 **Misc:**
 - `param(name, default, min, max, step)` → the default in a normal run, the combo's value in `--sweep`
 - `console.log / debug / warn / error`: colored, muted during sweeps

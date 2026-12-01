@@ -5,6 +5,7 @@
 #include "sweep.h"
 #include "fetch.h"
 #include "report.h"
+#include "baseline.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -32,7 +33,7 @@ int main(int argc, char* argv[]){
     const char *config_path = NULL;
     const char *out_path = NULL;
     const char *sort = "equity";
-    bool sweeping = false;
+    bool sweeping = false, baseline = false;
     double start_balance = NAN, slippage = NAN, fee = NAN, split = 0;
     int threads = sysconf(_SC_NPROCESSORS_ONLN), pbo = 0, walk = 0;
     int positional = 0;
@@ -56,6 +57,8 @@ int main(int argc, char* argv[]){
             sort = argv[++i];
         }else if(strcmp(argv[i], "--sweep") == 0){
             sweeping = true;
+        }else if(strcmp(argv[i], "--baseline") == 0){
+            baseline = true;
         }else if(strcmp(argv[i], "--split") == 0 && i + 1 < argc){
             split = atof(argv[++i]);
             if(split <= 0 || split >= 1){
@@ -85,7 +88,11 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        return 1;
+    }
+    if(baseline && (sweeping || split)){
+        fprintf(stderr, "--baseline works on a normal run, not --sweep or --split yet\n");
         return 1;
     }
     if(pbo && !sweeping){
@@ -157,6 +164,7 @@ int main(int argc, char* argv[]){
     struct results r = calculate_results(&account, &d);
     print_results(&r, &account);
     print_warnings(&r, config.symbol.market, "");
+    if(baseline) print_baseline(&account, &d, config.symbol.taker, config.symbol.slippage);
     int err = out_path ? write_results(out_path, &r, &account) : 0;
     if(report.path){
         FILE *f = report_open(&d, &config);

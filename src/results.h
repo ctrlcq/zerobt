@@ -33,3 +33,4 @@ int find_stat(const char *name);
 double stat(struct results *r, int i);
 void write_number(FILE *f, double x);
 trade_sum *sum_trades(struct account *acc);
+int by_value(const void *a, const void *b);

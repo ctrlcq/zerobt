@@ -82,6 +82,24 @@ Verified against an independent Python recompute from the exported JSON (`max_dd
 - `--out trades.csv` -> just the trade list
 - `reason` is how the trade closed: `order`, `market`, `manual`, `stop_loss`, `take_profit` or `liquidated`. The results also show a `liquidated` line when it happened
 
+## Baseline
+
+A profitable backtest doesn't mean the signal works. A long-only strategy in a bull market makes money with any entry. `--baseline` checks it against chance:
+
+```text
+baseline  1000 runs, trades replayed at bar opens with the same fee + slip
+  strategy            3.1234%   avg trade, replayed
+  random side        -0.1933%   median, 5-95% [-2.7539, 2.6383], strategy beats 97.9%
+  random time         1.9026%   median, 5-95% [-0.6789, 4.2729], strategy beats 79.7%
+```
+
+- **Strategy:** every closed trade is replayed with the same entry bar and the same hold. It enters at that bar's open and exits at the open `held` bars later, with `--fee` and `--slip` on both sides. Each trade counts the same, whatever its size. With time-based exits this equals the real avg trade when all trades are the same size
+- **Random side:** same entry bars and holds, with a coin flip for long or short. Tests whether the signal picks the right **direction**
+- **Random time:** same sides and holds, with random entry bars. Tests whether the signal picks the right **moment**. In a trend it's often the hard one to beat, since any long made money
+- **Strategy beats:** the share of the 1000 random runs it did better than. Below ~95% it's hard to tell from luck. The example (BTC 1d, long on a 20-day high, hold 10 days, 2020–2024) beats random sides easily, but only 80% of random times: most of the profit came from BTC going up
+- **SL/TP exits:** they fill mid-bar, so the replay exits at the next open, and the baselines reuse those holds. The holds came from your stops, so the comparison is only rough. A line says how many trades this affects
+- The seed is fixed, so runs repeat. Only on a normal run for now, not with `--sweep` or `--split`
+
 ## HTML report
 
 ```sh

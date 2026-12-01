@@ -14,6 +14,7 @@
 struct fetch {
     const char *market, *symbol, *interval;
     int from_y, from_m, to_y, to_m;
+    bool funding;
 };
 
 typedef struct { double (*rows)[6]; size_t len, cap; } rows;
@@ -23,6 +24,7 @@ int parse_args(struct fetch *f, const char *from, const char *to);
 int get_month(struct fetch *f, int y, int m, char *zip, size_t n);
 int read_zip(const char *zip, rows *r);
 int write_rows(const char *path, rows *r);
+int write_funding(const char *path, rows *r);
 void default_out(struct fetch *f, char *path, size_t n);
 const char *cache_dir(void);
 int mkdirs(const char *path);
@@ -41,8 +43,9 @@ int fetch_main(int argc, char **argv){
         else if(n < 5) pos[n++] = argv[i];
     }
     if(n < 4 || strcmp(pos[0], "binance") != 0){
-        fprintf(stderr, "usage: zbt fetch binance SYMBOL INTERVAL FROM [TO] [--market spot|um] [--out file.bin]\n"
-                        "  e.g. zbt fetch binance BTCUSDT 1h 2025-01 2025-06\n");
+        fprintf(stderr, "usage: zbt fetch binance SYMBOL INTERVAL|funding FROM [TO] [--market spot|um] [--out file.bin|csv]\n"
+                        "  e.g. zbt fetch binance BTCUSDT 1h 2025-01 2025-06\n"
+                        "       zbt fetch binance BTCUSDT funding 2020-01 2024-12 --market um\n");
         return 1;
     }
 
@@ -85,12 +88,17 @@ int parse_args(struct fetch *f, const char *from, const char *to){
         fprintf(stderr, "unknown market %s (spot, um)\n", f->market);
         return 1;
     }
+    f->funding = strcmp(f->interval, "funding") == 0;
+    if(f->funding && strcmp(f->market, "um") != 0){
+        fprintf(stderr, "funding is only on perps (--market um / binance-um:)\n");
+        return 1;
+    }
     // they end up in shell commands
     if(!*f->symbol || !only(f->symbol, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") || strlen(f->symbol) > 20){
         fprintf(stderr, "bad symbol %s (like BTCUSDT)\n", f->symbol);
         return 1;
     }
-    if(!*f->interval || !only(f->interval, "0123456789smhdwM") || strlen(f->interval) > 4){
+    if(!f->funding && (!*f->interval || !only(f->interval, "0123456789smhdwM") || strlen(f->interval) > 4)){
         fprintf(stderr, "bad interval %s (like 1m, 1h, 1d)\n", f->interval);
         return 1;
     }
@@ -115,8 +123,8 @@ int fetch(struct fetch *f, const char *out){
         if((err = get_month(f, k / 12, k % 12 + 1, zip, sizeof zip))) break;
         if((err = read_zip(zip, &r))) break;
     }
-    if(!err) err = write_rows(out, &r);
-    if(!err) printf("wrote %s: %zu bars\n", out, r.len);
+    if(!err) err = f->funding ? write_funding(out, &r) : write_rows(out, &r);
+    if(!err) printf("wrote %s: %zu %s\n", out, r.len, f->funding ? "rates" : "bars");
     free(r.rows);
     return err;
 }
@@ -125,7 +133,7 @@ int get_month(struct fetch *f, int y, int m, char *zip, size_t n){
     char dir[1024], name[128];
 
     snprintf(dir, sizeof dir, "%s/binance/%s/%s/%s", cache_dir(), f->market, f->symbol, f->interval);
-    snprintf(name, sizeof name, "%s-%s-%04d-%02d.zip", f->symbol, f->interval, y, m);
+    snprintf(name, sizeof name, "%s-%s-%04d-%02d.zip", f->symbol, f->funding ? "fundingRate" : f->interval, y, m);
     snprintf(zip, n, "%s/%s", dir, name);
     if(strchr(dir, '\'')){
         fprintf(stderr, "%s: cache path can't contain '\n", dir);
@@ -136,12 +144,16 @@ int get_month(struct fetch *f, int y, int m, char *zip, size_t n){
     const char *check = "cd '%s' && sha256sum --quiet --status -c '%s.CHECKSUM'";
     if(access(zip, F_OK) == 0 && shell(check, dir, name) == 0) return 0;
 
-    // spot = spot/monthly/klines, um = futures/um/monthly/klines
+    // spot = spot/monthly/klines/SYM/1h, um = futures/um/monthly/klines/SYM/1h
+    // funding = futures/um/monthly/fundingRate/SYM
+    char url[512];
     const char *path = strcmp(f->market, "um") == 0 ? "futures/um" : "spot";
+    if(f->funding) snprintf(url, sizeof url, URL "/%s/monthly/fundingRate/%s/%s", path, f->symbol, name);
+    else snprintf(url, sizeof url, URL "/%s/monthly/klines/%s/%s/%s", path, f->symbol, f->interval, name);
     printf("downloading %s\n", name);
     fflush(stdout);
-    if(shell("curl -fsSL -o '%s/%s' " URL "/%s/monthly/klines/%s/%s/%s", dir, name, path, f->symbol, f->interval, name) ||
-       shell("curl -fsSL -o '%s/%s.CHECKSUM' " URL "/%s/monthly/klines/%s/%s/%s.CHECKSUM", dir, name, path, f->symbol, f->interval, name)){
+    if(shell("curl -fsSL -o '%s/%s' %s", dir, name, url) ||
+       shell("curl -fsSL -o '%s/%s.CHECKSUM' %s.CHECKSUM", dir, name, url)){
         fprintf(stderr, "no data for %s %s %04d-%02d on binance %s\n", f->symbol, f->interval, y, m, f->market);
         return 1;
     }
@@ -201,9 +213,21 @@ int write_rows(const char *path, rows *r){
     return err;
 }
 
+int write_funding(const char *path, rows *r){
+    FILE *f = fopen(path, "w");
+    if(!f){ perror(path); return 1; }
+    fprintf(f, "time,funding\n");
+    for(size_t i = 0; i < r->len; i++) fprintf(f, "%.0f,%.10g\n", r->rows[i][0], r->rows[i][2]);
+    if(fclose(f) != 0){
+        fprintf(stderr, "%s: short write\n", path);
+        return 1;
+    }
+    return 0;
+}
+
 void default_out(struct fetch *f, char *path, size_t n){
-    snprintf(path, n, "%s/binance/%s/%s-%s-%04d-%02d-%04d-%02d.bin", cache_dir(), f->market,
-             f->symbol, f->interval, f->from_y, f->from_m, f->to_y, f->to_m);
+    snprintf(path, n, "%s/binance/%s/%s-%s-%04d-%02d-%04d-%02d.%s", cache_dir(), f->market,
+             f->symbol, f->interval, f->from_y, f->from_m, f->to_y, f->to_m, f->funding ? "csv" : "bin");
 }
 
 // $XDG_CACHE_HOME/zerobt / ~/.cache/zerobt

@@ -20,4 +20,4 @@
 - [ ] More indicators (MACD, stoch, ...)
 - [ ] Engine perf (indicator handles instead of lookups, then `find_line` / `seek_ohlc`, etc.)
 - [ ] AUR package
-- [ ] `--series`: more than one value column per file (`--series oi=file.csv:2`), and `zbt fetch` for funding rates
+- [ ] `--series`: more than one value column per file (`--series oi=file.csv:2`)

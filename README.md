@@ -65,7 +65,7 @@ Requirements: gcc 16+, cmake, LuaJIT. More in [build](docs/build.md).
 ```sh
 zbt <data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]> [strategy] [--config file.json] [--balance n]
     [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]
-zbt fetch binance SYMBOL INTERVAL FROM [TO] [--market spot|um] [--out file.bin]
+zbt fetch binance SYMBOL INTERVAL|funding FROM [TO] [--market spot|um] [--out file.bin|csv]
 
 # example
 zbt binance:ETHUSDT:15m:2025-01:2025-12 mystrategy.lua --config cfg.json --sweep --threads 12

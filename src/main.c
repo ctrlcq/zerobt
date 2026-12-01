@@ -15,6 +15,8 @@
 #include <time.h>
 #include <unistd.h>
 
+bool is_spec(const char *s);
+
 uint64_t get_microseconds(void){
     struct timespec ts;
 
@@ -130,14 +132,33 @@ int main(int argc, char* argv[]){
 
     // 1. parse (binance:... -> fetched into the cache)
     char fetched[1024];
-    bool spec = strncmp(data_path, "binance:", 8) == 0 || strncmp(data_path, "binance-um:", 11) == 0;
-    if(spec){
+    if(is_spec(data_path)){
+        if(strstr(data_path, ":funding:")){
+            fprintf(stderr, "funding isn't bars, pass it as --series funding=%s\n", data_path);
+            return 1;
+        }
         if(fetch_spec(data_path, fetched, sizeof fetched)) return 1;
         data_path = fetched;
     }
     if(read_data(data_path, &d)) return 1;
+    // series
     for(int i = 0; i < series_count; i++){
-        if(read_series(series[i], &d)){
+        const char *arg = series[i], *eq = strchr(arg, '=');
+        char resolved[1100], csv[1024];
+        if(eq && is_spec(eq + 1)){
+            if(!strstr(eq + 1, ":funding:")){
+                fprintf(stderr, "--series takes a csv or binance-um:SYMBOL:funding:FROM[:TO]\n");
+                free_data(&d);
+                return 1;
+            }
+            if(fetch_spec(eq + 1, csv, sizeof csv)){
+                free_data(&d);
+                return 1;
+            }
+            snprintf(resolved, sizeof resolved, "%.*s=%s", (int)(eq - arg), arg, csv);
+            arg = resolved;
+        }
+        if(read_series(arg, &d)){
             free_data(&d);
             return 1;
         }
@@ -194,4 +215,8 @@ int main(int argc, char* argv[]){
     free_data(&d);
     destroy_account(&account);
     return err;
+}
+
+bool is_spec(const char *s){
+    return strncmp(s, "binance:", 8) == 0 || strncmp(s, "binance-um:", 11) == 0;
 }

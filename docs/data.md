@@ -26,6 +26,20 @@ zbt fetch binance ETHUSDT 4h 2025-01 --market um --out eth.bin
 - Needs `curl`, `unzip` and `sha256sum`
 - Timestamps are stored in seconds. Gaps from exchange downtime are kept as they are
 
+### Funding rates
+
+Perps only. Use `funding` as the interval, and pass it as a [`--series`](strategies.md#api-js--lua), not as the bars:
+
+```sh
+zbt binance-um:BTCUSDT:1h:2020-01:2024-12 strategy.lua --series funding=binance-um:BTCUSDT:funding:2020-01:2024-12
+zbt fetch binance BTCUSDT funding 2020-01 2024-12 --market um    # just download -> prints the .csv path
+```
+
+- `funding[i]` is the last settled rate as a fraction (`0.0001` = 0.01% per period), NaN before the first one.
+- Each rate is stamped with its settle time, so it counts as known at the close of the bar it settles in (08:00 is seen by the bar that closes at 08:00)
+- Usually every 8h, but Binance changes the interval for some symbols (4h, 1h), so don't assume 3 a day
+- BTCUSDT starts in 2020-01
+
 ## Your own data
 
 - **`.json`:** `{"candles": [[t, o, h, l, c, v], ...]}`. zbt also writes a `.bin` next to it, so pass that next time

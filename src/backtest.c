@@ -160,6 +160,11 @@ int js_load_strategy(struct data *d, const char *path){
     JS_SetPropertyStr(ctx, console, "error", JS_NewCFunction(ctx, js_console_error, "error", 1));
     JS_SetPropertyStr(ctx, global, "console", console);
 
+    const char *time_js = "globalThis.hour = t => t % 86400 / 3600;"
+                          "globalThis.weekday = t => (Math.floor(t / 86400) + 3) % 7;"
+                          "globalThis.day = t => Math.floor(t / 86400);";
+    JS_FreeValue(ctx, JS_Eval(ctx, time_js, strlen(time_js), "<time>", JS_EVAL_TYPE_GLOBAL));
+
     if (expose_bars(ctx, global, d)) {
         print_exception(ctx);
         free(src);

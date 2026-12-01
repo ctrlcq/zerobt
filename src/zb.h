@@ -43,6 +43,10 @@ const char *zb_ta_name(int i);
 bool zb_ta_bars(int i);
 int zb_ta_outputs(int i);
 
+static inline double zb_hour(double t){ return (double)((int64_t)t % 86400) / 3600; }
+static inline int zb_weekday(double t){ return ((int64_t)t / 86400 + 3) % 7; }
+static inline int64_t zb_day(double t){ return (int64_t)t / 86400; }
+
 double zb_param(const char *name, double def, double min, double max, double step);
 void zb_set_params(double *values);
 void zb_set_quiet(bool quiet);

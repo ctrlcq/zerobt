@@ -173,7 +173,10 @@ void print_results(struct results *r, struct account *acc){
     printf("  %-14s %12s %9.4f%%  %sper fill, profit would be 0 at this fee%s\n",
            "break-even fee", "", r->breakeven_fee, color.dim, color.off);
 
-    printf("\n%strades%s %.0f\n", color.bold, color.off, r->trades);
+    int longs = 0;
+    for(int i = 0; i < acc->closed.len; i++) longs += acc->closed.items[i].side == SIDE_LONG;
+    printf("\n%strades%s %.0f  %s(%d long / %d short)%s\n", color.bold, color.off, r->trades,
+           color.dim, longs, acc->closed.len - longs, color.off);
     printf("  %-14s %12s %9.2f%%  ", "win rate", "", r->win_rate);
     meter(r->win_rate / 100, color.green);
     printf("  %.0fW / %.0fL\n", r->wins, r->trades - r->wins);

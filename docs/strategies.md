@@ -168,6 +168,16 @@ hl2 = malloc(sizeof(double) * zb_bars());              // C: in init(), zb_bars(
 
 Then `sma(hl2, 10)` like any column. Value `j` may only use bars `<= j`, or the lookahead goes into the indicator.
 
+**Time** (UTC, `t` in seconds, usually `time[i]`):
+
+| Call | C | |
+|---|---|---|
+| `hour(t)` | `zb_hour(t)` | hour of the day with minutes as a fraction: `13.5` = 13:30 |
+| `weekday(t)` | `zb_weekday(t)` | `0` = Monday ... `6` = Sunday |
+| `day(t)` | `zb_day(t)` | days since 1970, so `day(time[i]) ~= day(time[i-1])` means a new day started. It also works when the 00:00 bar is missing |
+
+`time[i]` is when bar `i` **opens**, and an order placed in it fills at the next bar's open. On 15m bars, `hour(time[i]) == 13.75` is the bar from 13:45 to 14:00, and orders from it fill at 14:00. A range like 13:30–14:00 is `hour(t) >= 13.5 and hour(t) < 14`, never an `==`.
+
 **Misc:**
 - `param(name, default, min, max, step)` → the default in a normal run, the combo's value in `--sweep`
 - `console.log / debug / warn / error`: colored, muted during sweeps
@@ -178,6 +188,7 @@ Then `sma(hl2, 10)` like any column. Value `j` may only use bars `<= j`, or the 
 > [!WARNING]
 > **Lookahead:** you *can* read `close[i+1]`, which is in the future. Only read indices `<= i`. (Indicators are safe.)
 
+- Lua and C: the bars are raw C arrays, so `close[i - 20]` with `i < 20` reads garbage memory instead of failing. Return early until `i` is big enough (JS gives `undefined`, so you get NaN math instead)
 - Every order placed in `update(i)` fills at the **open of bar `i+1`**, including `close()` / `flatten()`
 - Equity is marked at the **close** of each bar
 - Top-level code runs before `init()`, once per run

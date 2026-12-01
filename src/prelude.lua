@@ -42,6 +42,11 @@ low    = C.zb_series(3)
 close  = C.zb_series(4)
 volume = C.zb_series(5)
 
+-- time helpers
+function hour(t) return t % 86400 / 3600 end                 -- 13.5 = 13:30
+function weekday(t) return (math.floor(t / 86400) + 3) % 7 end -- 0 = monday .. 6 = sunday
+function day(t) return math.floor(t / 86400) end               -- changes at 00:00
+
 -- sl/tp can be a price or { price = , qty = }
 local function bracket(v)
     if v == nil then return nan, nan end

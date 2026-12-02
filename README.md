@@ -91,6 +91,11 @@ The strategy is picked by extension: `.js` (QuickJS), `.lua` (LuaJIT), `.c`/`.cp
 | `--walk 5` | walk-forward in 5 steps: sweep on the past, trade the next part with the best (see [walk-forward](docs/strategies.md#walk-forward)) |
 | `--threads n` | sweep threads (default: all hardware threads) |
 
+| Environment | |
+|---|---|
+| `ZBT_TRIALS=file.tsv` | log every run to a trial ledger and print the running trial count (see [trial ledger](docs/engine.md#trial-ledger)) |
+| `ZBT_HOLDOUT=2026-01-01` | warn when the data reaches this date, and when a strategy runs on it more than once |
+
 ## Writing a strategy
 
 ```js

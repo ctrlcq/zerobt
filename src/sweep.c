@@ -5,6 +5,7 @@
 #include "native.h"
 #include "results.h"
 #include "report.h"
+#include "trials.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -102,6 +103,8 @@ int run_split(struct data *d, const char *path, struct config *config, double sp
         printf("%-6s %8u ", i ? "test" : "train", part[i].length);
         print_row(&r);
         printf("\n");
+        trial_result("%s: trades=%.0f avg=%+.4f%% ret=%.2f%% sharpe=%.2f", i ? "test" : "train",
+                     r.trades, r.avg_trade_pct, r.return_pct, r.sharpe);
         destroy_account(&a);
     }
     return 0;
@@ -229,6 +232,14 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
                p, p * 100, splits);
     if(job.results[0].stats.equity != -INFINITY) print_warnings(&job.results[0].stats, config->symbol.market, "top one: ");
 
+    struct results *best = &job.results[0].stats;
+    trial_count(combos);
+    trial_result("combos=%d best: trades=%.0f avg=%+.4f%% pf=%.2f ret=%.2f%% sharpe=%.2f", combos,
+                 best->trades, best->avg_trade_pct, best->profit_factor, best->return_pct, best->sharpe);
+    if(split) trial_result("test: ret=%.2f%% sharpe=%.2f", tested[0].return_pct, tested[0].sharpe);
+    if(!isnan(dsr)) trial_result("dsr=%.2f", dsr);
+    if(!isnan(p)) trial_result("pbo=%.2f", p);
+
     double info[] = { split, dsr, noise, p, blocks ? splits : 0 };
     int err = report.path ? sweep_report(d, tested, top, info, sort) : 0;
     if(out) err |= write_sweep(out, combos);
@@ -248,11 +259,11 @@ int run_walk(struct data *d, const char *path, struct config *config, int thread
 
     struct oos oos = { .scale = 1, .peak = 1 };
     double values[MAX_SWEEP_PARAMS];
-    int won = 0;
+    int won = 0, combos = 0;
     for(int k = 1; k <= steps; k++){
         struct data train = data_slice(d, 0, k * size);
         struct data test = data_slice(d, k * size, k == steps ? d->length : (k + 1) * size);
-        if(!sweep_combos(&train, path, config, threads, 0, k == 1)) return 1;
+        if(!(combos = sweep_combos(&train, path, config, threads, 0, k == 1))) return 1;
         if(job.results[0].stats.equity == -INFINITY){
             free(job.results);
             return 1;
@@ -290,6 +301,10 @@ int run_walk(struct data *d, const char *path, struct config *config, int thread
 
     printf("%4s %-23s | %17s | %9.2f %9.2f %7.2f %7.0f\n", "all", "(test parts chained)", "", (oos.scale - 1) * 100, oos.max_dd_pct, sharpe, oos.trades);
     printf("\n%d/%d test parts profitable. only the test columns are out of sample\n", won, steps);
+
+    trial_count(combos);
+    trial_result("combos=%d oos: ret=%.2f%% maxdd=%.2f%% sharpe=%.2f trades=%.0f won=%d/%d",
+                 combos, (oos.scale - 1) * 100, oos.max_dd_pct, sharpe, oos.trades, won, steps);
 
     return 0;
 }

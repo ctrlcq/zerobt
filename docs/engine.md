@@ -100,6 +100,37 @@ baseline  1000 runs, trades replayed at bar opens with the same fee + slip
 - **SL/TP exits:** they fill mid-bar, so the replay exits at the next open, and the baselines reuse those holds. The holds came from your stops, so the comparison is only rough. A line says how many trades this affects
 - The seed is fixed, so runs repeat. Only on a normal run for now, not with `--sweep` or `--split`
 
+## Trial ledger
+
+Every idea you test makes your best result look better than it is. Try 20 and one will look significant - by luck. So the number of tries matters as much as the result. Set `ZBT_TRIALS` and zbt keeps count for you:
+
+```sh
+export ZBT_TRIALS=~/research/trials.tsv
+```
+
+Every run, study, sweep, split and walk-forward appends one line, and prints the total at the end:
+
+```
+trial 14  (+3 new, ~/research/trials.tsv)
+```
+
+| Column | |
+|---|---|
+| `date` `kind` | when, and `run` / `study` / `sweep` / `walk` / `split` (`holdout-` in front when the data reached the holdout) |
+| `strategy` | path relative to the ledger's folder (absolute when it's outside it) |
+| `hash` | the setup: the strategy file's contents, config file, data and its range, fee, slip, balance, series, horizons, split / walk |
+| `data` `from` `to` `bars` | what it ran on |
+| `settings` | the same settings in readable form |
+| `trials` | how many tries this line is: 1 per run, 1 per horizon in a study, 1 per combination in a sweep |
+| `result` | the headline numbers (avg trade, pf, sharpe / excess and t per horizon / best combo, dsr, pbo) |
+
+- **Counting:** each distinct hash counts once. Running the exact same thing again adds a line but no trial; changing one number in the strategy or one flag is a new trial
+- A walk-forward counts its combinations once (the same ones compete at every step)
+- It's a plain TSV: `column -t -s $'\t' trials.tsv`, `grep`, `sort` and a spreadsheet all work.
+- Unset, nothing is written and the output doesn't change.
+
+**Holdout:** set `ZBT_HOLDOUT=2026-01-01` (your own cutoff) and any run whose data reaches it gets a red warning and a `holdout-` kind in the ledger. Running the same strategy file on the holdout again warns that it isn't out of sample anymore, even if the code changed. Nothing is refused though, it's your call, the ledger just remembers.
+
 ## HTML report
 
 ```sh

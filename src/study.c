@@ -1,5 +1,6 @@
 #include "study.h"
 #include "results.h"
+#include "trials.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
@@ -121,6 +122,8 @@ void bootstrap(double *x, int m, double *lo, double *hi, double *se){
 void print_study(struct data *d, int *horizons, int count, double fee, double slip){
     int up = 0;
     for(int k = 0; k < study.len; k++) up += study.marks[k].side > 0;
+    trial_count(count);
+    trial_result("events=%d", study.len);
     printf("\nstudy  %d events (%d up / %d down), measured from the next open\n", study.len, up, study.len - up);
     if(!study.len){
         printf("  nothing marked. call mark(1) / mark(-1) in update()\n");
@@ -140,6 +143,7 @@ void print_study(struct data *d, int *horizons, int count, double fee, double sl
 
         printf("  %-16s %7d %+8.3f%% %+8.3f%% %+8.3f%%   %-21s %6.2f %5.1f%%\n", label, row.events, row.mean, row.base, row.excess, ci, row.t, row.hit);
 
+        trial_result("%d:n=%d,ex=%+.3f%%,t=%.2f", horizons[k], row.events, row.excess, row.t);
         if(row.events < fewest) fewest = row.events;
         if(row.past_end > past_end) past_end = row.past_end;
         if(row.merged > merged) merged = row.merged;

@@ -7,6 +7,7 @@
 #include "report.h"
 #include "baseline.h"
 #include "study.h"
+#include "trials.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -141,6 +142,19 @@ int main(int argc, char* argv[]){
     struct data d;
     struct account account = init_account(&config);
 
+    // what makes  a run a different trial
+    const char *data_arg = data_path;
+    trial_setting("fee=%g slip=%g balance=%g", config.symbol.taker, config.symbol.slippage, config.balance);
+
+    for(int i = 0; i < series_count; i++) trial_setting("series=%s", series[i]);
+    if(horizon_count){
+        char list[64] = {0};
+        for(int i = 0, len = 0; i < horizon_count; i++) len += snprintf(list + len, sizeof list - len, i ? ",%d" : "%d", horizons[i]);
+        trial_setting("study=%s", list);
+    }
+    if(split) trial_setting("split=%g", split);
+    if(walk) trial_setting("walk=%d", walk);
+
     // 1. parse (binance:... -> fetched into the cache)
     char fetched[1024];
     if(is_spec(data_path)){
@@ -174,6 +188,7 @@ int main(int argc, char* argv[]){
             return 1;
         }
     }
+    holdout_check(&d);
     uint64_t read = get_microseconds();
     printf("read in %zums (%zuus) \n", (read-start)/1000, read-start);
 
@@ -182,6 +197,7 @@ int main(int argc, char* argv[]){
                        : run_sweep(&d, path, &config, threads, sort, out_path, split, pbo);
         uint64_t end = get_microseconds();
         printf("\nswept in %zums (%zuus) \n", (end-read)/1000, end-read);
+        if(!err) err = trial_log(walk ? "walk" : "sweep", path, data_arg, config_path, &d);
         free_data(&d);
         destroy_account(&account);
         return err;
@@ -189,6 +205,7 @@ int main(int argc, char* argv[]){
 
     if(split){
         int err = run_split(&d, path, &config, split);
+        if(!err) err = trial_log("split", path, data_arg, config_path, &d);
         free_data(&d);
         destroy_account(&account);
         return err;
@@ -205,9 +222,10 @@ int main(int argc, char* argv[]){
 
     if(horizon_count){
         print_study(&d, horizons, horizon_count, config.symbol.taker, config.symbol.slippage);
+        int err = trial_log("study", path, data_arg, config_path, &d);
         free_data(&d);
         destroy_account(&account);
-        return 0;
+        return err;
     }
 
     printf("start balance: %f \n", account.start_balance);
@@ -229,6 +247,9 @@ int main(int argc, char* argv[]){
             err = 1;
         }
     }
+    trial_result("trades=%.0f avg=%+.4f%% pf=%.2f ret=%.2f%% sharpe=%.2f maxdd=%.2f%%",
+                 r.trades, r.avg_trade_pct, r.profit_factor, r.return_pct, r.sharpe, r.max_dd_pct);
+    err |= trial_log("run", path, data_arg, config_path, &d);
 
     // 4. free & return
     free_data(&d);

@@ -55,8 +55,13 @@ void append(char *buf, size_t size, const char *fmt, va_list ap){
 }
 
 int trial_log(const char *kind, const char *strategy, const char *data_arg, const char *config, struct data *d){
-    const char *ledger = getenv("ZBT_TRIALS");
-    if(!ledger || !*ledger || !d->length) return 0;
+    const char *env = getenv("ZBT_TRIALS");
+    if(!env || !*env || !d->length) return 0;
+
+    char ledger[PATH_MAX];
+    const char *home = getenv("HOME");
+    if(env[0] == '~' && env[1] == '/' && home) snprintf(ledger, sizeof ledger, "%s%s", home, env + 1);
+    else snprintf(ledger, sizeof ledger, "%s", env);
 
     char from[16], to[16], name[PATH_MAX], kind_s[32];
     date(d->t[0], from, sizeof from);

@@ -129,6 +129,11 @@ int main(int argc, char* argv[]){
         fprintf(stderr, "--html works on a normal run or a --sweep, not --split alone\n");
         return 1;
     }
+    // before anything runs or gets logged as a trial
+    if(access(path, R_OK) != 0){
+        perror(path);
+        return 1;
+    }
     report.strategy = path;
     report.data = data_path;
 

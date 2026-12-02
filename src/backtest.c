@@ -45,7 +45,7 @@ static int set_series(JSContext *ctx, JSValue global, const char *name, double *
 
 char *wrap_source(const char *src, size_t src_len, const char **names, int count, size_t *out_len);
 
-const char *exposed[] = { "time", "open", "high", "low", "close", "volume", "broker", "param", "console" };
+const char *exposed[] = { "time", "open", "high", "low", "close", "volume", "broker", "param", "mark", "console" };
 int exposed_count = sizeof(exposed) / sizeof(exposed[0]);
 
 #define MAX_NAMES 128
@@ -162,6 +162,7 @@ int js_load_strategy(struct data *d, const char *path){
     JS_SetPropertyStr(ctx, broker, "flatten", JS_NewCFunction(ctx, js_flatten, "flatten", 1));
     JS_SetPropertyStr(ctx, global, "broker", broker);
     JS_SetPropertyStr(ctx, global, "param", JS_NewCFunction(ctx, js_param, "param", 5));
+    JS_SetPropertyStr(ctx, global, "mark", JS_NewCFunction(ctx, js_mark, "mark", 1));
     ta_register(ctx, global);
 
     JSValue console = JS_NewObject(ctx);

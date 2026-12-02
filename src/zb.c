@@ -2,6 +2,7 @@
 #include "api.h"
 #include "ta.h"
 #include "trading_types.h"
+#include "study.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -237,4 +238,8 @@ void zb_flatten(void){
     // backwards for swap removes
     for(int i = a->open.len - 1; i >= 0; i--)
         a->close_position(a, a->open.items[i].id);
+}
+
+void zb_mark(int side){
+    study_mark(api_bar, side);
 }

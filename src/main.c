@@ -6,6 +6,7 @@
 #include "fetch.h"
 #include "report.h"
 #include "baseline.h"
+#include "study.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -16,6 +17,7 @@
 #include <unistd.h>
 
 bool is_spec(const char *s);
+int parse_horizons(const char *list, int *out);
 
 uint64_t get_microseconds(void){
     struct timespec ts;
@@ -41,6 +43,7 @@ int main(int argc, char* argv[]){
     int positional = 0;
     const char *series[MAX_SERIES];
     int series_count = 0;
+    int horizons[MAX_HORIZONS], horizon_count = 0;
     for(int i = 1; i < argc; i++){
         if(strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0){
             printf("zbt %s\n", ZB_VERSION);
@@ -87,6 +90,10 @@ int main(int argc, char* argv[]){
                 return 1;
             }
             series[series_count++] = argv[++i];
+        }else if(strcmp(argv[i], "--study") == 0){
+            const char *list = i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9' ? argv[++i] : "1,4,24";
+            horizon_count = parse_horizons(list, horizons);
+            if(horizon_count < 1) return 1;
         }else if(strcmp(argv[i], "--threads") == 0 && i + 1 < argc){
             threads = atoi(argv[++i]);
         }else if(positional == 0){
@@ -98,7 +105,11 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO] [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        return 1;
+    }
+    if(horizon_count && (sweeping || split || walk || baseline || out_path || report.path)){
+        fprintf(stderr, "--study works on a normal run, not with --sweep, --split, --walk, --baseline, --out or --html\n");
         return 1;
     }
     if(baseline && (sweeping || split)){
@@ -184,12 +195,20 @@ int main(int argc, char* argv[]){
     }
 
     // 2. backtest, frontend picked by strategy extension
+    if(horizon_count) study_start();
     run_strategy(&d, &account, path);
 
     // 3. export
     uint64_t end = get_microseconds();
     printf("backtested in %zums (%zuus) \n", (end-read)/1000, end-read);
     printf("total done in %zums (%zuus) \n", (end-start)/1000, end-start);
+
+    if(horizon_count){
+        print_study(&d, horizons, horizon_count, config.symbol.taker, config.symbol.slippage);
+        free_data(&d);
+        destroy_account(&account);
+        return 0;
+    }
 
     printf("start balance: %f \n", account.start_balance);
     printf("final balance: %f \n", account.balance);
@@ -219,4 +238,21 @@ int main(int argc, char* argv[]){
 
 bool is_spec(const char *s){
     return strncmp(s, "binance:", 8) == 0 || strncmp(s, "binance-um:", 11) == 0;
+}
+
+// take ex."1,4,24" into bars
+int parse_horizons(const char *list, int *out){
+    int n = 0;
+    const char *s = list;
+    while(*s){
+        char *end;
+        long h = strtol(s, &end, 10);
+        if(end == s || h < 1 || h > 100000 || (*end && *end != ',') || n == MAX_HORIZONS){
+            fprintf(stderr, "--study wants up to %d horizons in bars, like 1,4,24\n", MAX_HORIZONS);
+            return 0;
+        }
+        out[n++] = h;
+        s = *end ? end + 1 : end;
+    }
+    return n;
 }

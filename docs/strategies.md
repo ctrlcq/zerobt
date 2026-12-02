@@ -194,7 +194,8 @@ The file has two columns, `time,value`, one row per value (a header line is skip
 - One value column per file for now
 
 **Misc:**
-- `param(name, default, min, max, step)` → the default in a normal run, the combo's value in `--sweep`
+- `param(name, default, min, max, step)` -> the default in a normal run, the combo's value in `--sweep`
+- `mark(side)` -> marks this bar as an event for [`--study`](#event-studies): `1` = expect up (the default), `-1` = expect down. C: `zb_mark(side)`. Does nothing in a normal run.
 - `console.log / debug / warn / error`: colored, muted during sweeps
 - Errors include line numbers: `at update (strategy.js:4:9)` / `strategy.lua:2: sma: length must be >= 1`
 
@@ -209,6 +210,38 @@ The file has two columns, `time,value`, one row per value (a header line is skip
 - Top-level code runs before `init()`, once per run
 - JS: the strategy is wrapped in a function internally (for speed), so don't redeclare built-in names at top level (`let close = ...` is a SyntaxError). `var` is fine
 - Sweeps reuse the runtime per thread: `let`/`const`/`local`/functions start fresh each run, but sloppy JS globals (`x = 1` without `let`) and Lua globals carry over between runs in the same thread
+
+## Event studies
+
+Before building a strategy, check whether the idea moves price at all. Mark the bars where your event happens, and `--study` measures what price did afterwards, compared with every other bar. There are no orders, exits or positions, so there's much less to get wrong.
+
+```js
+function update(i) {
+    if (hour(time[i]) == 20) mark(1);  // expect up after this bar
+}
+```
+```
+zbt binance:BTCUSDT:1h:2020-01:2024-12 idea.js --study 1,2,24 --fee 0.05 --slip 0.005
+```
+```
+study  1827 events (1827 up / 0 down), measured from the next open
+  horizon           events      mean      base    excess   95% ci                     t    hit
+  1 bar (1h)          1827   +0.048%   +0.008%   +0.040%   [+0.006, +0.083]        2.05  54.7%
+  2 bars (2h)         1827   +0.085%   +0.017%   +0.068%   [+0.030, +0.110]        3.30  53.9%
+  24 bars (1d)        1811   +0.182%   +0.197%   -0.015%   [-0.172, +0.146]       -0.19  52.5%
+
+  round trip cost 0.110% (fee 0.05 + slip 0.005, x2), not taken off
+  3 horizons = 3 trials
+```
+
+- **Horizons** are in bars (default `1,4,24`, up to 8)
+- **mean:** the return from the **next open** (where an order placed on that bar would fill) to `h` bars later, times the side. So a `mark(-1)` that's followed by a drop counts as positive
+- **base:** the same horizon's average return over all bars, signed like each event. It's what you'd get by marking at random times with the same sides, so a short idea in a bull market isn't flattered or punished by the trend
+- **excess** = mean − base, the part the event adds. **95% ci** and **t** come from a block bootstrap (2000 resamples of runs of consecutive events, so clustered events aren't counted as independent). **hit** = share of events with a positive return
+- **Merging:** an event within `h` bars of the previous counted one is skipped at that horizon, so one move isn't counted many times. That's why the counts shrink at longer horizons
+- Costs aren't taken off. Compare the excess with the round-trip cost line: an excess below it can't pay for a trade on its own
+- Every horizon is a separate trial. Pick the horizons before you look, and expect one in 20 to show |t| > 2 by luck
+- Under 100 events gives a warning. Works with `--series` and data specs, not with `--sweep`, `--split`, `--walk`, `--baseline`, `--out` or `--html`
 
 ## Sweeps
 

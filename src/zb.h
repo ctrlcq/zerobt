@@ -76,6 +76,8 @@ double zb_sell_limit(double price, double qty, double sl, double sl_qty, double 
 void zb_close(double id);
 void zb_flatten(void);
 
+void zb_mark(int side);
+
 #ifdef __cplusplus
 }
 #endif

@@ -149,6 +149,13 @@ JSValue js_flatten(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     return JS_UNDEFINED;
 }
 
+JSValue js_mark(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    double side = 1;
+    if(argc > 0 && !JS_IsUndefined(argv[0]) && JS_ToFloat64(ctx, &side, argv[0])) return JS_EXCEPTION;
+    zb_mark(side < 0 ? -1 : 1);
+    return JS_UNDEFINED;
+}
+
 JSValue js_param(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     // param(name, default, min, max, step)
     // 

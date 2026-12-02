@@ -16,6 +16,7 @@ JSValue js_open_positions(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 JSValue js_close(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue js_flatten(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 
+JSValue js_mark(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue js_param(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 
 JSValue js_console_log(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);

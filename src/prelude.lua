@@ -30,6 +30,7 @@ double zb_buy_limit(double price, double qty, double sl, double sl_qty, double t
 double zb_sell_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
 void zb_close(double id);
 void zb_flatten(void);
+void zb_mark(int side);
 double zb_param(const char *name, double def, double min, double max, double step);
 bool zb_quiet(void);
 ]]
@@ -133,6 +134,8 @@ end
 function param(name, def, min, max, step)
     return C.zb_param(name, def, min or def, max or def, step or 1)
 end
+
+function mark(side) C.zb_mark((side or 1) < 0 and -1 or 1) end
 
 local function logger(style)
     return function(...)

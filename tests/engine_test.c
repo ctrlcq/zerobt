@@ -1,5 +1,6 @@
 #include "zb.h"
 #include "broker.h"
+#include "study.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -40,6 +41,7 @@ void multiplier_pnl(void);
 void volume_partial_fills(void);
 void margin_at_fill(void);
 void account_access(void);
+void study_returns(void);
 
 int main(void){
     cfg = default_config();
@@ -65,6 +67,7 @@ int main(void){
     volume_partial_fills();
     margin_at_fill();
     account_access();
+    study_returns();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -612,6 +615,38 @@ struct config fees(double maker, double taker){
     c.symbol.maker = maker;
     c.symbol.taker = taker;
     return c;
+}
+
+void study_returns(void){
+    struct bars b = {0};
+    bar(&b, 100, 100, 100, 100);
+    bar(&b, 110, 110, 110, 110);
+    bar(&b, 121, 121, 121, 121);
+    bar(&b, 100, 100, 100, 100);
+    bar(&b, 100, 100, 100, 100);
+    struct data d = as_data(&b);
+
+    study_start();
+    study_mark(0, 1);
+    study_mark(0, -1); // same bar (ignored)
+    study_mark(1, -1);
+    study_mark(2, 1);
+
+    double r0 = 121.0 / 110 - 1;
+    double r1 = 100.0 / 121 - 1;
+    double r2 = 0, all = (r0 + r1 + r2) / 3;
+    struct study_row r = study_row(&d, 1);
+
+    check("study: 1 bar events", r.events, 3);
+    check("study: 1 bar mean (signed)", r.mean, (r0 - r1 + r2) / 3 * 100);
+    check("study: 1 bar base (signed)", r.base, all / 3 * 100);
+    check("study: 1 bar excess", r.excess, ((r0 - all) - (r1 - all) + (r2 - all)) / 3 * 100);
+
+    r = study_row(&d, 2);
+    check("study: 2 bars events", r.events, 1);
+    check("study: 2 bars merged", r.merged, 1);
+    check("study: 2 bars past the end", r.past_end, 1);
+    check("study: 2 bars mean", r.mean, (100.0 / 110 - 1) * 100);
 }
 
 void bar(struct bars *b, double o, double h, double l, double c){

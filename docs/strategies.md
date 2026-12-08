@@ -243,6 +243,29 @@ study  1827 events (1827 up / 0 down), measured from the next open
 - Every horizon is a separate trial. Pick the horizons before you look, and expect one in 20 to show |t| > 2 by luck
 - Under 100 events gives a warning. Works with `--series` and data specs, not with `--sweep`, `--split`, `--walk`, `--baseline`, `--out` or `--html`
 
+### Many files
+
+Sometimes you might want to test multiple symbols (for example in crypto where one coin rarely has enough events). Put many in a list, one data spec or path per line (`#` starts a comment), and the study pools them:
+
+```
+# midcaps.txt
+binance-um:ENAUSDT:1h:2025-01:2025-12
+binance-um:WIFUSDT:1h:2025-01:2025-12
+```
+```
+zbt @midcaps.txt idea.js --study 1 --series 'funding=binance-um:{SYM}:funding:2025-01:2025-12'
+```
+
+- Each file is read, the strategy runs, its marks are kept, and the file is freed. Then one table over all events
+- `{SYM}` in a `--series` becomes each file's symbol.
+- **Max one event per bar time across files.** For example a market-wide flush makes many coins drop in the same hour. That's 1 event and not 10! The first file in the list keeps it, and the dropped count is printed
+- `most events:` shows the file with the most events and its share. If one coin is most of the result, it's that coin, not the idea
+- A file that fails to load is skipped and counted. Changing the list makes it a new trial in the [trial ledger](engine.md#trial-ledger)
+
+### Base
+
+`--base binance-um:BTCUSDT:1h:2020-01:2025-01` compares every event with that data over **the same bars**: excess = side × (coin return − base return). Use it when the coin's own average is the wrong yardstick, like new listings that bleed for weeks: their all-bar average is the bleed itself, so it would hide the effect. Events with no base bar at the same time are left out and counted.
+
 ## Sweeps
 
 Every `param()` call defines a dimension; every combination gets run.

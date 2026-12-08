@@ -632,21 +632,54 @@ void study_returns(void){
     study_mark(1, -1);
     study_mark(2, 1);
 
+    int hz[2] = {1, 2};
+    study_collect(&d, 0, hz, 2, NULL);
+    study_dedupe();
+
     double r0 = 121.0 / 110 - 1;
     double r1 = 100.0 / 121 - 1;
     double r2 = 0, all = (r0 + r1 + r2) / 3;
-    struct study_row r = study_row(&d, 1);
+    struct study_row r = study_row(0);
 
     check("study: 1 bar events", r.events, 3);
     check("study: 1 bar mean (signed)", r.mean, (r0 - r1 + r2) / 3 * 100);
     check("study: 1 bar base (signed)", r.base, all / 3 * 100);
     check("study: 1 bar excess", r.excess, ((r0 - all) - (r1 - all) + (r2 - all)) / 3 * 100);
 
-    r = study_row(&d, 2);
+    r = study_row(1);
     check("study: 2 bars events", r.events, 1);
     check("study: 2 bars merged", r.merged, 1);
     check("study: 2 bars past the end", r.past_end, 1);
     check("study: 2 bars mean", r.mean, (100.0 / 110 - 1) * 100);
+    study_free();
+
+    struct bars x = {0}, y = {0}, z = {0};
+    double xo[5] = {100, 110, 121, 100, 100}, yo[5] = {50, 50, 60, 30, 30}, zo[5] = {10, 10, 11, 11, 22};
+    for(int i = 0; i < 5; i++){
+        bar(&x, xo[i], xo[i], xo[i], xo[i]);
+        bar(&y, yo[i], yo[i], yo[i], yo[i]);
+        bar(&z, zo[i], zo[i], zo[i], zo[i]);
+    }
+    struct data dx = as_data(&x), dy = as_data(&y), dz = as_data(&z);
+    int h1[1] = {1};
+
+    study_start();
+    study_mark(1, 1);
+    study_collect(&dx, 0, h1, 1, &dz);
+    study_start();
+    study_mark(1, -1); // same time as file 0 (dropped)
+    study_mark(2, -1);
+    study_collect(&dy, 1, h1, 1, &dz);
+    study_dedupe();
+
+    double ra = 100.0 / 121 - 1, ba = 11.0 / 11 - 1;
+    double rb = -(30.0 / 30 - 1), bb = -(22.0 / 11 - 1);
+    r = study_row(0);
+    check("pooled: same bar dropped", r.events, 2);
+    check("pooled: mean", r.mean, (ra + rb) / 2 * 100);
+    check("pooled: base = base file, same bars", r.base, (ba + bb) / 2 * 100);
+    check("pooled: excess", r.excess, ((ra - ba) + (rb - bb)) / 2 * 100);
+    study_free();
 }
 
 void bar(struct bars *b, double o, double h, double l, double c){

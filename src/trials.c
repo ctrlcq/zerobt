@@ -15,6 +15,8 @@ struct trial {
     char result[1024];
     int count;
     bool holdout;
+    double from, to;
+    uint32_t bars;
 } trial = { .count = 1 };
 
 typedef struct { uint64_t hash; int count; } seen;
@@ -47,6 +49,12 @@ void trial_count(int n){
     trial.count = n > 0 ? n : 1;
 }
 
+void trial_span(double from, double to, uint32_t bars){
+    trial.from = from;
+    trial.to = to;
+    trial.bars = bars;
+}
+
 // space separated
 void append(char *buf, size_t size, const char *fmt, va_list ap){
     size_t len = strlen(buf);
@@ -56,7 +64,12 @@ void append(char *buf, size_t size, const char *fmt, va_list ap){
 
 int trial_log(const char *kind, const char *strategy, const char *data_arg, const char *config, struct data *d){
     const char *env = getenv("ZBT_TRIALS");
-    if(!env || !*env || !d->length) return 0;
+    if(!trial.bars && d){
+        trial.from = d->length ? d->t[0] : 0;
+        trial.to = d->length ? d->t[d->length - 1] : 0;
+        trial.bars = d->length;
+    }
+    if(!env || !*env || !trial.bars) return 0;
 
     char ledger[PATH_MAX];
     const char *home = getenv("HOME");
@@ -64,8 +77,8 @@ int trial_log(const char *kind, const char *strategy, const char *data_arg, cons
     else snprintf(ledger, sizeof ledger, "%s", env);
 
     char from[16], to[16], name[PATH_MAX], kind_s[32];
-    date(d->t[0], from, sizeof from);
-    date(d->t[d->length - 1], to, sizeof to);
+    date(trial.from, from, sizeof from);
+    date(trial.to, to, sizeof to);
     shown_path(ledger, strategy, name, sizeof name);
     snprintf(kind_s, sizeof kind_s, "%s%s", trial.holdout ? "holdout-" : "", kind);
     no_tabs(trial.settings);
@@ -77,9 +90,11 @@ int trial_log(const char *kind, const char *strategy, const char *data_arg, cons
     if(config) h = fnv_file(h, config);
     h = fnv(h, kind, strlen(kind));
     h = fnv(h, data_arg, strlen(data_arg));
-    h = fnv(h, &d->t[0], sizeof(double));
-    h = fnv(h, &d->t[d->length - 1], sizeof(double));
-    h = fnv(h, &d->length, sizeof d->length);
+
+    if(data_arg[0] == '@') h = fnv_file(h, data_arg + 1);
+    h = fnv(h, &trial.from, sizeof(double));
+    h = fnv(h, &trial.to, sizeof(double));
+    h = fnv(h, &trial.bars, sizeof trial.bars);
     h = fnv(h, trial.settings, strlen(trial.settings));
 
     // the holdout is spent after one run of a strategy, changed code or not
@@ -96,7 +111,7 @@ int trial_log(const char *kind, const char *strategy, const char *data_arg, cons
     char stamp[32];
     strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M", localtime(&now));
     fprintf(f, "%s\t%s\t%s\t%016llx\t%s\t%s\t%s\t%u\t%s\t%d\t%s\n", stamp, kind_s, name, (unsigned long long)h,
-            data_arg, from, to, d->length, trial.settings, trial.count, trial.result);
+            data_arg, from, to, trial.bars, trial.settings, trial.count, trial.result);
     if(fclose(f) != 0){ perror(ledger); return 1; }
 
     int before;
@@ -193,6 +208,7 @@ bool holdout_check(struct data *d){
     double cut = (double)timegm(&tm);
     if(d->t[d->length - 1] < cut) return false;
 
+    if(trial.holdout) return true;
     trial.holdout = true;
     fflush(stdout);
     fprintf(stderr, "\033[1;31mwarning: data reaches the holdout (%s and later). only run it once, at the very end\033[0m\n", s);

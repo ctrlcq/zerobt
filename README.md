@@ -120,6 +120,8 @@ function update(i) {                       // runs after bar i closes
 
 Same strategy in [Lua and C/C++](docs/strategies.md), plus the full API.
 
+A real one: [a "98.3% win rate" YouTube strategy](examples/myth_busting_1/), its exact code plus 360 variations on 6 years of BTC. None made money.
+
 ## Performance
 
 1M real BTC 1m bars, SMA cross with a stop loss (116k fills), one thread:
@@ -135,4 +137,4 @@ Same strategy in [Lua and C/C++](docs/strategies.md), plus the full API.
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE). cJSON, QuickJS-ng and LuaJIT are MIT too. cJSON's notice is in its source files; QuickJS keeps its own LICENSE in the submodule.
+MIT, see [`LICENSE`](LICENSE), except [`examples/myth_busting_1/strategy.lua`](examples/myth_busting_1/strategy.lua), a port of MPL 2.0 code (see its README). cJSON, QuickJS-ng and LuaJIT are MIT too. cJSON's notice is in its source files; QuickJS keeps its own LICENSE in the submodule.

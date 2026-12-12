@@ -56,6 +56,8 @@ The first run downloads ~630k bars from Binance (a couple of minutes), then they
 
 Not checked trade by trade (TradingView's free plan only shows recent bars. I'm not buying the paid plan lol). Known differences: the indicators start from the first bar of the data instead of TradingView's full history, and fills are at the next bar's open in both. Small differences like these move the win rate by a few points, not from 38% to 98%.
 
+Want your own strategy tested the same way? [Order a stress test on Fiverr](http://www.fiverr.com/s/YLelYmN).
+
 ## License
 
 `strategy.lua` is a port of MPL 2.0 code, so it's under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/), not the MIT license of the rest of zerobt. Credit: MYN (the strategy), QuantNomad (UT Bot Alerts), shayankm (STC Indicator - A Better MACD), InSilico (Hull Suite).

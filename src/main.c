@@ -113,7 +113,7 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|@list.txt [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
     if(horizon_count && (sweeping || split || walk || baseline || out_path || report.path)){
@@ -266,7 +266,7 @@ int main(int argc, char* argv[]){
 }
 
 bool is_spec(const char *s){
-    return strncmp(s, "binance:", 8) == 0 || strncmp(s, "binance-um:", 11) == 0;
+    return strncmp(s, "binance:", 8) == 0 || strncmp(s, "binance-um:", 11) == 0 || strncmp(s, "dukascopy:", 10) == 0;
 }
 
 // take ex."1,4,24" into bars

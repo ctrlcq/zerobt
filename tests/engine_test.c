@@ -1,6 +1,7 @@
 #include "zb.h"
 #include "broker.h"
 #include "study.h"
+#include "fetch.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -42,6 +43,7 @@ void volume_partial_fills(void);
 void margin_at_fill(void);
 void account_access(void);
 void study_returns(void);
+void ticks_bars(void);
 
 int main(void){
     cfg = default_config();
@@ -68,6 +70,7 @@ int main(void){
     margin_at_fill();
     account_access();
     study_returns();
+    ticks_bars();
 
     printf(failed ? "\n%d FAILED\n" : "\nall passed\n", failed);
     return failed != 0;
@@ -680,6 +683,28 @@ void study_returns(void){
     check("pooled: base = base file, same bars", r.base, (ba + bb) / 2 * 100);
     check("pooled: excess", r.excess, ((ra - ba) + (rb - bb)) / 2 * 100);
     study_free();
+}
+
+// test dukascopy ticks
+void ticks_bars(void){
+    struct tick t[] = {
+        { 60.0, 1.0000, 1.0002 },
+        { 75.5, 1.0004, 1.0006 },
+        { 119.9, 0.9998, 1.0000 },
+        { 240.0, 1.0010, 1.0012 },
+    };
+    double out[4][6];
+    size_t n = ticks_to_bars(t, 4, 60, out);
+    check("ticks: bars", (double)n, 2);
+    check("ticks: first bar time", out[0][0], 60);
+    check("ticks: open = mid", out[0][1], 1.0001);
+    check("ticks: high", out[0][2], 1.0005);
+    check("ticks: low", out[0][3], 0.9999);
+    check("ticks: close", out[0][4], 0.9999);
+    check("ticks: volume = ticks", out[0][5], 3);
+    check("ticks: gap skipped", out[1][0], 240);
+    n = ticks_to_bars(t, 4, 3600, out);
+    check("ticks: one 1h bar", (double)n, 1);
 }
 
 void bar(struct bars *b, double o, double h, double l, double c){

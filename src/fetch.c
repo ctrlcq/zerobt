@@ -26,26 +26,29 @@ int read_zip(const char *zip, rows *r);
 int write_rows(const char *path, rows *r);
 int write_funding(const char *path, rows *r);
 void default_out(struct fetch *f, char *path, size_t n);
-const char *cache_dir(void);
-int mkdirs(const char *path);
-int shell(const char *fmt, ...);
-bool only(const char *s, const char *allowed);
-bool parse_month(const char *s, int *y, int *m);
+int duka_args(const char *sym, const char *interval, const char *from, const char *to, const char *out, double point, char *path, size_t n, bool cached);
 
 int fetch_main(int argc, char **argv){
     struct fetch f = { .market = "spot" };
     const char *pos[5] = {0}, *out = NULL;
+    double point = 0;
 
     int n = 0;
     for(int i = 1; i < argc; i++){
         if(strcmp(argv[i], "--market") == 0 && i + 1 < argc) f.market = argv[++i];
         else if(strcmp(argv[i], "--out") == 0 && i + 1 < argc) out = argv[++i];
+        else if(strcmp(argv[i], "--point") == 0 && i + 1 < argc) point = atof(argv[++i]);
         else if(n < 5) pos[n++] = argv[i];
     }
+    char path[1024];
+    if(n >= 4 && strcmp(pos[0], "dukascopy") == 0) return duka_args(pos[1], pos[2], pos[3], pos[4], out, point, path, sizeof path, false);
     if(n < 4 || strcmp(pos[0], "binance") != 0){
         fprintf(stderr, "usage: zbt fetch binance SYMBOL INTERVAL|funding FROM [TO] [--market spot|um] [--out file.bin|csv]\n"
+                        "       zbt fetch dukascopy SYMBOL INTERVAL FROM [TO] [--point n] [--out file.bin]\n"
                         "  e.g. zbt fetch binance BTCUSDT 1h 2025-01 2025-06\n"
-                        "       zbt fetch binance BTCUSDT funding 2020-01 2024-12 --market um\n");
+                        "       zbt fetch binance BTCUSDT funding 2020-01 2024-12 --market um\n"
+                        "       zbt fetch dukascopy EURUSD 1h 2020-01 2024-12\n"
+                        "       zbt fetch dukascopy USATECHIDXUSD 15m 2024-01\n");
         return 1;
     }
 
@@ -53,7 +56,6 @@ int fetch_main(int argc, char **argv){
     f.interval = pos[2];
     if(parse_args(&f, pos[3], pos[4])) return 1;
 
-    char path[1024];
     if(!out){ default_out(&f, path, sizeof path); out = path; }
     return fetch(&f, out);
 }
@@ -66,9 +68,10 @@ int fetch_spec(const char *spec, char *path, size_t n){
     int k = 0;
     for(char *s = strtok(buf, ":"); s && k < 5; s = strtok(NULL, ":")) part[k++] = s;
     if(k < 4){
-        fprintf(stderr, "%s: expected binance:SYMBOL:INTERVAL:FROM[:TO]\n", spec);
+        fprintf(stderr, "%s: expected binance:SYMBOL:INTERVAL:FROM[:TO] or dukascopy:SYMBOL:INTERVAL:FROM[:TO]\n", spec);
         return 1;
     }
+    if(strcmp(part[0], "dukascopy") == 0) return duka_args(part[1], part[2], part[3], part[4], NULL, 0, path, n, true);
 
     struct fetch f = {
         .market = strcmp(part[0], "binance-um") == 0 ? "um" : "spot",
@@ -225,6 +228,23 @@ int write_funding(const char *path, rows *r){
     return 0;
 }
 
+// dukascopy
+int duka_args(const char *sym, const char *interval, const char *from, const char *to, const char *out, double point, char *path, size_t n, bool cached){
+    int fy, fm, ty, tm;
+    if(!parse_month(from, &fy, &fm) || !parse_month(to ? to : from, &ty, &tm)){
+        fprintf(stderr, "bad month (YYYY-MM)\n");
+        return 1;
+    }
+    if(ty * 12 + tm < fy * 12 + fm){
+        fprintf(stderr, "end month is before the start\n");
+        return 1;
+    }
+    if(out) snprintf(path, n, "%s", out);
+    else snprintf(path, n, "%s/dukascopy/%s-%s-%04d-%02d-%04d-%02d.bin", cache_dir(), sym, interval, fy, fm, ty, tm);
+    if(cached && access(path, F_OK) == 0) return 0;
+    return duka_fetch(sym, interval, fy, fm, ty, tm, point, path);
+}
+
 void default_out(struct fetch *f, char *path, size_t n){
     snprintf(path, n, "%s/binance/%s/%s-%s-%04d-%02d-%04d-%02d.%s", cache_dir(), f->market,
              f->symbol, f->interval, f->from_y, f->from_m, f->to_y, f->to_m, f->funding ? "csv" : "bin");
@@ -268,5 +288,5 @@ bool only(const char *s, const char *allowed){
 
 bool parse_month(const char *s, int *y, int *m){
     char end;
-    return s && sscanf(s, "%4d-%2d%c", y, m, &end) == 2 && *y >= 2017 && *m >= 1 && *m <= 12;
+    return s && sscanf(s, "%4d-%2d%c", y, m, &end) == 2 && *y >= 2003 && *m >= 1 && *m <= 12;
 }

@@ -63,15 +63,16 @@ Requirements: gcc 16+, cmake, LuaJIT. More in [build](docs/build.md).
 ## Usage
 
 ```sh
-zbt <data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|@list.txt> [strategy] [--config file.json] [--balance n]
+zbt <data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt> [strategy] [--config file.json] [--balance n]
     [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]
 zbt fetch binance SYMBOL INTERVAL|funding FROM [TO] [--market spot|um] [--out file.bin|csv]
+zbt fetch dukascopy SYMBOL INTERVAL FROM [TO] [--point n] [--out file.bin]
 
 # example
 zbt binance:ETHUSDT:15m:2025-01:2025-12 mystrategy.lua --config cfg.json --sweep --threads 12
 ```
 
-Data: see [data](docs/data.md) for the Binance download, the cache, and your own files.
+Data: see [data](docs/data.md) for the Binance and forex (Dukascopy) downloads, the cache, and your own files.
 
 The strategy is picked by extension: `.js` (QuickJS), `.lua` (LuaJIT), `.c`/`.cpp` (compiled at runtime) or a prebuilt `.so`.
 

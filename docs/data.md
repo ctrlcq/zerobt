@@ -58,11 +58,12 @@ Setup, once:
 - **Price scale:** prices are stored as integers (price = integer / point), and the point differs per instrument with no rule outside forex (gold 1000, natural gas 10000, VIX 100, BTC 10). Forex and the common metals, indices and commodities are built in, checked against real prices. Anything else (stocks, most crypto) needs `zbt fetch dukascopy AAPLUSUSD 1h 2024-01 --point 1000` once: check the `first open` it prints against a chart, then the cached `.bin` also works as `dukascopy:AAPLUSUSD:1h:2024-01`
 - **Intervals:** `1m 5m 15m 1h 4h 1d`, anything that fits a day evenly. Bars are aligned to UTC, so `1d` runs 00:00 to 00:00, not the 17:00 New York close
 - **Prices are the mid** (`(bid + ask) / 2`). Volume is the number of ticks, since forex has no central volume
-- **Costs are the spread.** The fetch ends with a line like `avg spread 0.000030 (0.0027%), about --slip 0.0014`. Half the spread is paid on each fill, so that `--slip` is a fair start (use `--fee 0` unless your broker charges commission)
+- **Costs are the spread.** The fetch ends with a line like `avg spread 0.000030 (0.0027%), about --slip 0.000015pt or --slip 0.0014`. Half the spread is paid on each fill, so that `--slip` is a fair start (the `pt` one, a fixed price amount, is closer to how forex spreads behave) (use `--fee 0` unless your broker charges commission)
 - No bars where there were no ticks, such as weekends and holidays, which are gaps.
 - **Stocks and indices** only have bars in their trading hours (Apple: 14:30 to 21:00 UTC in winter)
 - **Cache:** the raw day files in `dukascopy/<SYMBOL>/<year>/<month 00-11>/`, built `.bin`s in `dukascopy/`. A day with no ticks leaves a small `.none` file so it isn't asked for again
 - One request per day (~260 a year), signed by `curl` itself, no AWS CLI needed. Needs `curl` and `xz`
+- A stalled or dropped download is retried 5 times before the fetch stops. If it still stops, run it again: finished days are cached, so it picks up where it was.
 
 ## Your own data
 

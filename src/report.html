@@ -521,7 +521,8 @@ function header() {
         c.symbol && c.symbol !== "symbol" ? h("span", { class: "chip" }, h("b", {}, c.symbol)) : null,
         h("span", { class: "chip" }, c.market && c.market !== "none" ? h("b", {}, `${c.market}${lev && c.market !== "spot" ? " " + lev + "×" : ""}`) : "no margin model"),
         h("span", { class: "chip" }, "fees ", h("b", {}, `${num(c.maker, 3).replace(/0$/, "")} / ${num(c.taker, 3).replace(/0$/, "")}%`)),
-        h("span", { class: "chip" }, "slippage ", h("b", {}, `${+(c.slippage || 0).toPrecision(4)}%`)),
+        h("span", { class: "chip" }, "slippage ", h("b", {}, c.slippage_points && !c.slippage ? `${+c.slippage_points.toPrecision(4)} pt`
+          : `${+(c.slippage || 0).toPrecision(4)}%${c.slippage_points ? ` + ${+c.slippage_points.toPrecision(4)} pt` : ""}`)),
         c.volume_pct ? h("span", { class: "chip" }, "max ", h("b", {}, `${c.volume_pct}%`), " of bar volume") : null,
         h("span", { class: "chip" }, "balance ", h("b", {}, num(c.balance, 0))))),
     theme));
@@ -702,24 +703,35 @@ function statsCard(r) {
   return k.el;
 }
 
+// {trigger: "ifvg", sweep: 1234.5} -> trigger ifvg · sweep 1234.5
+function tagText(tag) {
+  if (tag == null) return "";
+  let v;
+  try { v = JSON.parse(tag); } catch { return tag; }
+  if (v && typeof v === "object" && !Array.isArray(v))
+    return Object.entries(v).map(([k, x]) => `${k} ${typeof x === "object" ? JSON.stringify(x) : x}`).join(" · ");
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
 function tradesCard(trades) {
   const list = trades.list || [], from = trades.from || 0, pnl = trades.pnl || [];
   const k = card("Trades", list.length < trades.total ? `Last ${int(list.length)} of ${int(trades.total)}, newest first` : `${int(trades.total)} closed, newest first`);
   if (!list.length) { k.body.append(h("div", { class: "empty" }, "No closed trades")); return k.el; }
-  const per = 25, pages = Math.ceil(list.length / per);
+  const per = 25, pages = Math.ceil(list.length / per), tagged = list.some(r => r[7] != null);
   let page = 0;
   const tbody = h("tbody"), info = h("span"), prev = h("button", { class: "btn" }, "‹ Newer"), next = h("button", { class: "btn" }, "Older ›");
   function render() {
     tbody.replaceChildren();
     for (let j = page * per; j < Math.min(list.length, (page + 1) * per); j++) {
-      const i = list.length - 1 - j, [op, cl, side, qty, entry, exit, reason] = list[i], p = pnl[from + i];
+      const i = list.length - 1 - j, [op, cl, side, qty, entry, exit, reason, tag] = list[i], p = pnl[from + i];
       tbody.append(h("tr", {},
         h("td", { class: "dim" }, int(from + i + 1)),
         h("td", { class: "l" }, side ? "short" : "long"),
         h("td", { class: "l" }, datetime(op)), h("td", { class: "l" }, datetime(cl)), h("td", {}, duration(cl - op)),
         h("td", {}, +(+qty).toPrecision(6)), h("td", {}, num(entry)), h("td", {}, num(exit)),
         h("td", { class: cls(p) }, signed(p)),
-        h("td", { class: "l dim" }, REASONS[reason] || "")));
+        h("td", { class: "l dim" }, REASONS[reason] || ""),
+        tagged ? h("td", { class: "l" }, tagText(tag)) : null));
     }
     info.textContent = `${page + 1} / ${pages}`;
     prev.disabled = page === 0; next.disabled = page >= pages - 1;
@@ -729,8 +741,8 @@ function tradesCard(trades) {
   render();
   k.body.append(
     h("div", { class: "table-wrap" }, h("table", {},
-      h("thead", {}, h("tr", {}, ["#", "Side", "Opened", "Closed", "Held", "Qty", "Entry", "Exit", "PnL", "Closed by"]
-        .map((t, i) => h("th", { class: [1, 2, 3, 9].includes(i) ? "l" : "" }, t)))),
+      h("thead", {}, h("tr", {}, ["#", "Side", "Opened", "Closed", "Held", "Qty", "Entry", "Exit", "PnL", "Closed by", ...(tagged ? ["Tag"] : [])]
+        .map((t, i) => h("th", { class: [1, 2, 3, 9, 10].includes(i) ? "l" : "" }, t)))),
       tbody)),
     pages > 1 ? h("div", { class: "pager" }, prev, info, next) : null);
   return k.el;

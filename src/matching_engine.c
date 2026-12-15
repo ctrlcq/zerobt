@@ -34,6 +34,7 @@ double update_unrealized(void);
 double maintenance(double qty);
 void check_liquidation(double open, double low, double high);
 double position_qty(uint64_t id);
+double slipped(order *o, double price);
 bool can_fill(order *o);
 double take(order *o);
 bool limit_hit(order *o, double ref, double low, double high, double *price);
@@ -61,7 +62,7 @@ _Thread_local struct state {
     int id_count;
     uint64_t position_ids;
     uint8_t mode;
-    double slip;
+    double slip, slip_pts;
     double maker, taker;
     double mult;
     double liquidity;
@@ -78,6 +79,7 @@ struct matching_engine matching_engine_init(struct account *account){
     state.account = account;
     state.mode = MODE_NETTING;
     state.slip = account->symbol.slippage;
+    state.slip_pts = account->symbol.slippage_points;
     state.mult = account->symbol.multiplier;
     state.maker = account->symbol.maker * state.mult;
     state.taker = account->symbol.taker * state.mult;
@@ -225,12 +227,7 @@ void check_market_fills(void){
 
         double qty = take(o);
         if(qty <= 0) continue;
-        double price = state.price;
-
-        int dir = o->side == SIDE_LONG ? 1 : -1;
-        double slip = 1 + dir * state.slip / 100;
-
-        exec_fill(o, qty, price * slip);
+        exec_fill(o, qty, slipped(o, state.price));
     }
 }
 
@@ -260,10 +257,7 @@ void check_stop_fills(double open, double low, double high){
 
         double qty = take(o);
         if(qty <= 0) continue;
-        int dir = o->side == SIDE_LONG ? 1 : -1;
-        double slip = 1 + dir * state.slip / 100;
-
-        exec_fill(o, qty, price * slip);
+        exec_fill(o, qty, slipped(o, price));
     }
 }
 
@@ -288,12 +282,14 @@ void check_brackets(double open, double low, double high){
             double qty = take(c);
             if(qty <= 0) continue;
             //tps dont slip
-            int dir = c->side == SIDE_LONG ? 1 : -1;
-            double slip = type == TYPE_LIMIT ? 1 : (1 + dir * state.slip / 100);
-
-            exec_fill(c, qty, price * slip);
+            exec_fill(c, qty, type == TYPE_LIMIT ? price : slipped(c, price));
         }
     }
+}
+
+double slipped(order *o, double price){
+    int dir = o->side == SIDE_LONG ? 1 : -1;
+    return price * (1 + dir * state.slip / 100) + dir * state.slip_pts;
 }
 
 double position_qty(uint64_t id){
@@ -523,6 +519,7 @@ uint64_t open_position(order *order, double qty, double price){
         .side = order->side,
         .status = POSITION_STATUS_OPEN,
         .type = order->type,
+        .tag = order->tag,
         .opened_at = state.time,
         .updated_at = state.time,
         .closed_at = 0,

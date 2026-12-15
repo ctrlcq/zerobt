@@ -37,8 +37,8 @@ FILE *report_open(struct data *d, struct config *c){
     fprintf(f, ", \"config\": {\"symbol\": ");
     json_str(f, s->name);
     fprintf(f, ", \"market\": \"%s\", \"balance\": %.10g, \"initial\": %.10g, \"maintenance\": %.10g, "
-               "\"maker\": %.10g, \"taker\": %.10g, \"slippage\": %.10g, \"volume_pct\": %.10g}",
-            market_names[s->market], c->balance, s->initial, s->maintenance, s->maker, s->taker, s->slippage, s->volume_pct);
+               "\"maker\": %.10g, \"taker\": %.10g, \"slippage\": %.10g, \"slippage_points\": %.10g, \"volume_pct\": %.10g}",
+            market_names[s->market], c->balance, s->initial, s->maintenance, s->maker, s->taker, s->slippage, s->slippage_points, s->volume_pct);
 
     return f;
 }
@@ -144,7 +144,7 @@ void trades(FILE *f, struct account *acc){
         else fprintf(f, "null");
     }
 
-    // [opened, closed, side, qty, entry, exit, reason]
+    // [opened, closed, side, qty, entry, exit, reason, tag]
     fprintf(f, "], \"list\": [");
     for(int i = from; i < n; i++){
         position *p = &acc->closed.items[i];
@@ -155,7 +155,12 @@ void trades(FILE *f, struct account *acc){
         write_number(f, p->price);
         fputc(',', f);
         write_number(f, s->exit_qty ? s->exit_value / s->exit_qty : p->price);
-        fprintf(f, ",%d]", p->close_reason);
+        fprintf(f, ",%d,", p->close_reason);
+        // as a string, the page parses it
+        const char *tag = tag_text(acc, p->tag);
+        if(tag) json_str(f, tag);
+        else fprintf(f, "null");
+        fputc(']', f);
     }
     fprintf(f, "]}");
     free(t);

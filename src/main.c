@@ -44,7 +44,7 @@ int main(int argc, char* argv[]){
     const char *sort = "equity";
     const char *base_spec = NULL;
     bool sweeping = false, baseline = false;
-    double start_balance = NAN, slippage = NAN, fee = NAN, split = 0;
+    double start_balance = NAN, slippage = NAN, slip_points = NAN, fee = NAN, split = 0;
     int threads = sysconf(_SC_NPROCESSORS_ONLN), pbo = 0, walk = 0;
     int positional = 0;
     const char *series[MAX_SERIES];
@@ -59,7 +59,14 @@ int main(int argc, char* argv[]){
         }else if(strcmp(argv[i], "--balance") == 0 && i + 1 < argc){
             start_balance = atof(argv[++i]);
         }else if(strcmp(argv[i], "--slip") == 0 && i + 1 < argc){
-            slippage = atof(argv[++i]);
+            char *end;
+            double v = strtod(argv[++i], &end);
+            if(strcmp(end, "pt") == 0){ slippage = 0; slip_points = v; }
+            else if(!*end){ slippage = v; slip_points = 0; }
+            else{
+                fprintf(stderr, "bad --slip %s (0.01 for %%, 0.5pt for price points)\n", argv[i]);
+                return 1;
+            }
         }else if(strcmp(argv[i], "--fee") == 0 && i + 1 < argc){
             fee = atof(argv[++i]);
         }else if(strcmp(argv[i], "--out") == 0 && i + 1 < argc){
@@ -113,7 +120,7 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct|0.5pt] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
     if(horizon_count && (sweeping || split || walk || baseline || out_path || report.path)){
@@ -153,6 +160,7 @@ int main(int argc, char* argv[]){
     if(config_path && read_config(config_path, &config)) return 1;
     if(!isnan(start_balance)) config.balance = start_balance;
     if(!isnan(slippage)) config.symbol.slippage = slippage;
+    if(!isnan(slip_points)) config.symbol.slippage_points = slip_points;
     if(!isnan(fee)) config.symbol.maker = config.symbol.taker = fee;
 
     struct data d;
@@ -161,6 +169,8 @@ int main(int argc, char* argv[]){
     // what makes  a run a different trial
     const char *data_arg = data_path;
     trial_setting("fee=%g slip=%g balance=%g", config.symbol.taker, config.symbol.slippage, config.balance);
+    // only when set, so older trials keep their hash
+    if(config.symbol.slippage_points) trial_setting("slip_pt=%g", config.symbol.slippage_points);
 
     for(int i = 0; i < series_count; i++) trial_setting("series=%s", series[i]);
     if(horizon_count){
@@ -227,7 +237,7 @@ int main(int argc, char* argv[]){
 
     if(horizon_count){
         study_collect(&d, 0, horizons, horizon_count, base_spec ? &base : NULL);
-        print_study(horizons, horizon_count, config.symbol.taker, config.symbol.slippage, NULL, base_spec);
+        print_study(horizons, horizon_count, config.symbol.taker, config.symbol.slippage, config.symbol.slippage_points, NULL, base_spec);
         int err = trial_log("study", path, data_arg, config_path, &d);
         study_free();
         free_data(&d);
@@ -392,7 +402,7 @@ int run_pool(const char *list, const char *path, struct config *config, const ch
     printf("\nran %d files in %zums (%zuus)%s", n - failed, (end - start) / 1000, end - start, failed ? "" : "\n");
     if(failed) printf(", %d failed to load (errors above)\n", failed);
 
-    print_study(horizons, count, config->symbol.taker, config->symbol.slippage, (const char **)names, base_spec);
+    print_study(horizons, count, config->symbol.taker, config->symbol.slippage, config->symbol.slippage_points, (const char **)names, base_spec);
     trial_span(from, to, bars);
     int err = trial_log("study", path, list, config_path, NULL);
 

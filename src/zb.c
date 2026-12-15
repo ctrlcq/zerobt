@@ -229,6 +229,10 @@ zb_pos zb_position(int i){
     };
 }
 
+void zb_tag(double order_id, const char *tag){
+    tag_order(zb.account, (uint64_t)order_id, tag);
+}
+
 void zb_close(double id){
     zb.account->close_position(zb.account, (uint64_t)id);
 }

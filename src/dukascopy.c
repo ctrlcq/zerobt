@@ -126,8 +126,9 @@ int duka_fetch(const char *sym, const char *interval, int from_y, int from_m, in
         strftime(when, sizeof when, "%Y-%m-%d %H:%M", gmtime(&at));
         printf("wrote %s: %zu bars (mid price, volume = ticks), first open %.6g at %s\n", out, b.len, b.rows[0][1], when);
         // costs are the spread, half is paid on each fill
-        printf("avg spread %.*f (%.4f%%), about --slip %.4f\n", (int)log10(point) + 1,
-               spread / count, spread_pct / count * 100, spread_pct / count * 50);
+        int digits = (int)log10(point) + 1;
+        printf("avg spread %.*f (%.4f%%), about --slip %.*fpt or --slip %.4f\n", digits, spread / count, spread_pct / count * 100,
+               digits, spread / count / 2, spread_pct / count * 50);
     }
     free(b.rows);
     free(t.t);
@@ -183,6 +184,8 @@ int get_day(const char *sym, int y, int m, int d, char *file, size_t n){
     if(!p){ perror("curl"); return FAILED; }
     fprintf(p, "user = \"%s:%s\"\naws-sigv4 = \"aws:amz:eu-west-1:s3\"\nheader = \"x-amz-request-payer: requester\"\n",
             getenv("AWS_ACCESS_KEY_ID"), getenv("AWS_SECRET_ACCESS_KEY"));
+    // retry stalled or dropped downloads. except 404/403
+    fprintf(p, "retry = 5\nretry-all-errors\nconnect-timeout = 20\nspeed-limit = 1024\nspeed-time = 30\n");
     const char *token = getenv("AWS_SESSION_TOKEN");
     if(token && *token) fprintf(p, "header = \"x-amz-security-token: %s\"\n", token);
     int failed = pclose(p) != 0;

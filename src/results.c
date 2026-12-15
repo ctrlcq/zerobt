@@ -415,7 +415,9 @@ void write_json(FILE *f, struct results *r, struct account *acc, trade_sum *t){
         write_number(f, s->exit_qty ? s->exit_value / s->exit_qty : p->price);
         fprintf(f, ", \"pnl\": ");
         write_number(f, s->pnl);
-        fprintf(f, ", \"reason\": \"%s\"}", reason_names[p->close_reason]);
+        fprintf(f, ", \"reason\": \"%s\", \"tag\": ", reason_names[p->close_reason]);
+        const char *tag = tag_text(acc, p->tag);
+        fprintf(f, "%s}", tag ? tag : "null");
     }
 
     fprintf(f, "\n  ],\n  \"equity\": [");
@@ -427,14 +429,25 @@ void write_json(FILE *f, struct results *r, struct account *acc, trade_sum *t){
 }
 
 void write_csv(FILE *f, struct account *acc, trade_sum *t){
-    fprintf(f, "id,side,opened_at,closed_at,qty,entry,exit,pnl,reason\n");
+    fprintf(f, "id,side,opened_at,closed_at,qty,entry,exit,pnl,reason,tag\n");
     for(int i = 0; i < acc->closed.len; i++){
         position *p = &acc->closed.items[i];
         trade_sum *s = &t[p->id];
-        fprintf(f, "%lu,%s,%lu,%lu,%.10g,%.10g,%.10g,%.10g,%s\n",
+        fprintf(f, "%lu,%s,%lu,%lu,%.10g,%.10g,%.10g,%.10g,%s,",
                 p->id, p->side == SIDE_LONG ? "long" : "short", p->opened_at, p->closed_at,
                 p->total_qty, p->price, s->exit_qty ? s->exit_value / s->exit_qty : p->price, s->pnl,
                 reason_names[p->close_reason]);
+        // quoted, "" for a quote inside
+        const char *tag = tag_text(acc, p->tag);
+        if(tag){
+            fputc('"', f);
+            for(; *tag; tag++){
+                if(*tag == '"') fputc('"', f);
+                fputc(*tag, f);
+            }
+            fputc('"', f);
+        }
+        fputc('\n', f);
     }
 }
 

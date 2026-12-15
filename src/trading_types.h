@@ -51,6 +51,7 @@ typedef struct {
     uint8_t type;
     uint8_t close_reason;
     char symbol[16];
+    uint32_t tag;
     double unrealized;
     uint64_t opened_at, updated_at, closed_at;
 } position;
@@ -66,6 +67,7 @@ typedef struct {
     uint8_t status;
     uint8_t type;
     uint8_t close_reason;
+    uint32_t tag;
     uint64_t parent_id;
     uint64_t position_id;
     uint64_t oco_id;

@@ -8,7 +8,7 @@ struct symbol_config {
     char name[16];
     uint8_t market;
     double maker, taker;
-    double slippage;
+    double slippage, slippage_points;
     // max % of bar volume filled per bar, 0 = unlimited
     double volume_pct;
     double multiplier;

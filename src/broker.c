@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static uint64_t buy_market(struct account *a, double qty);
 static uint64_t sell_market(struct account *a, double qty);
@@ -12,6 +13,7 @@ static uint64_t attach_sl(struct account *a, uint64_t parent_id, uint64_t oco_id
 static uint64_t attach_tp(struct account *a, uint64_t parent_id, uint64_t oco_id, double price, double qty, uint8_t side);
 static void close_position(struct account *a, uint64_t id);
 void equity(struct account *a);
+char *as_json(const char *tag);
 
 struct account init_account(struct config *c){
     return (struct account){
@@ -70,4 +72,40 @@ void destroy_account(struct account *a){
     free(a->active.items);
     free(a->fills.items);
     free(a->equity_history);
+    for(int i = 0; i < a->tags.len; i++) free(a->tags.items[i]);
+    free(a->tags.items);
+}
+
+void tag_order(struct account *a, uint64_t id, const char *tag){
+    if(!id || !tag) return;
+    for(int i = a->active.len - 1; i >= 0; i--){
+        if(a->active.items[i].id != id) continue;
+        if(a->tags.len == a->tags.cap){
+            a->tags.cap = a->tags.cap ? a->tags.cap * 2 : 16;
+            a->tags.items = realloc(a->tags.items, sizeof *a->tags.items * a->tags.cap);
+        }
+        a->tags.items[a->tags.len++] = as_json(tag);
+        a->active.items[i].tag = a->tags.len;
+        return;
+    }
+}
+
+// json from js/lua or text from c to json string
+char *as_json(const char *tag){
+    if(tag[0] && strchr("{[\"-0123456789", tag[0])) return strdup(tag);
+    char *out = malloc(strlen(tag) * 6 + 3), *o = out;
+    *o++ = '"';
+    for(; *tag; tag++){
+        unsigned char ch = *tag;
+        if(ch == '"' || ch == '\\'){ *o++ = '\\'; *o++ = ch; }
+        else if(ch < 0x20) o += sprintf(o, "\\u%04x", ch);
+        else *o++ = ch;
+    }
+    *o++ = '"';
+    *o = 0;
+    return out;
+}
+
+const char *tag_text(struct account *a, uint32_t tag){
+    return tag ? a->tags.items[tag - 1] : NULL;
 }

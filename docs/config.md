@@ -19,11 +19,12 @@ Account and per-symbol market settings, reusable across runs (one file per marke
 | `maker` | fee in % of trade value on limits + TPs |
 | `taker` | fee in % of trade value on market orders, stops/SLs, closes |
 | `slippage` | % against you on market orders + stops/SLs: `price * (1 ± pct / 100)`. Limits/TPs don't slip |
+| `slippage_points` | same, but a fixed price amount: `price ± points`. Better for forex (pips) and futures (ticks), where costs don't scale with price. Both can be set, they add up |
 | `volume_pct` | max % of a bar's volume you can fill on that bar, shared by all orders (0 = unlimited). The rest stays open as a partial fill and continues next bar. Liquidations ignore it |
 
 - Fees are `price * qty * pct / 100`, charged on every fill, entry and exit
 - Everything defaults to 0; missing keys keep the default
-- Flags override the file: `--balance n`, `--slip pct`, `--fee pct` (sets maker + taker)
+- Flags override the file: `--balance n`, `--slip pct` or `--slip 0.0001pt` (price points, replaces both slippage keys), `--fee pct` (sets maker + taker)
 - One symbol per run for now: the first one in `symbols`. Its name goes on every order/position
 - Parsed once before the run, so there's no per-bar cost
 

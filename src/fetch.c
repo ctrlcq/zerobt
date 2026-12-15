@@ -155,8 +155,10 @@ int get_month(struct fetch *f, int y, int m, char *zip, size_t n){
     else snprintf(url, sizeof url, URL "/%s/monthly/klines/%s/%s/%s", path, f->symbol, f->interval, name);
     printf("downloading %s\n", name);
     fflush(stdout);
-    if(shell("curl -fsSL -o '%s/%s' %s", dir, name, url) ||
-       shell("curl -fsSL -o '%s/%s.CHECKSUM' %s.CHECKSUM", dir, name, url)){
+    // retry timeouts and 5xx except 404
+    const char *curl = "curl -fsSL --retry 5 --connect-timeout 20 --speed-limit 1024 --speed-time 30";
+    if(shell("%s -o '%s/%s' %s", curl, dir, name, url) ||
+       shell("%s -o '%s/%s.CHECKSUM' %s.CHECKSUM", curl, dir, name, url)){
         fprintf(stderr, "no data for %s %s %04d-%02d on binance %s\n", f->symbol, f->interval, y, m, f->market);
         return 1;
     }

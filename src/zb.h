@@ -73,6 +73,7 @@ double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_
 double zb_sell_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_buy_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_sell_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
+void zb_tag(double order_id, const char *tag);
 void zb_close(double id);
 void zb_flatten(void);
 

@@ -198,7 +198,7 @@ void bootstrap(double *x, int m, double *lo, double *hi, double *se){
     free(means);
 }
 
-void print_study(const int *horizons, int count, double fee, double slip, const char **files, const char *base){
+void print_study(const int *horizons, int count, double fee, double slip, double slip_pts, const char **files, const char *base){
     int marks = pool.len, up = 0;
     for(int j = 0; j < pool.len; j++) up += pool.ev[j].side > 0;
     trial_count(count);
@@ -231,7 +231,8 @@ void print_study(const int *horizons, int count, double fee, double slip, const 
 
     if(base) printf("\n  excess = mean - base, base = %s over the same bars, signed like the event\n", base);
     else printf("\n  excess = mean - base, base = all bars' return over the same horizon, signed like the event\n");
-    printf("  round trip cost %.3f%% (fee %g + slip %g, x2), not taken off\n", 2 * (fee + slip), fee, slip);
+    if(slip_pts) printf("  round trip cost %.3f%% (fee %g + slip %g, x2) + 2 x %g price points slip, not taken off\n", 2 * (fee + slip), fee, slip, slip_pts);
+    else printf("  round trip cost %.3f%% (fee %g + slip %g, x2), not taken off\n", 2 * (fee + slip), fee, slip);
 
     if(pool.files > 1){
         int top = 0, most = 0, *per = NULL, n = 0;

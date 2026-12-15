@@ -42,12 +42,32 @@ int read_brackets(JSContext *ctx, int argc, JSValueConst *argv, int i, double *b
     return has_sl < 0 || has_tp < 0 ? -1 : 0;
 }
 
+int read_tag(JSContext *ctx, int argc, JSValueConst *argv, int i, double id){
+    if(!id || argc <= i || !JS_IsObject(argv[i])) return 0;
+    JSValue v = JS_GetPropertyStr(ctx, argv[i], "tag");
+    if(JS_IsException(v)) return -1;
+    if(JS_IsUndefined(v)) return 0;
+
+    JSValue s = JS_JSONStringify(ctx, v, JS_UNDEFINED, JS_UNDEFINED);
+    JS_FreeValue(ctx, v);
+    if(JS_IsException(s)) return -1;
+    if(JS_IsString(s)){
+        const char *text = JS_ToCString(ctx, s);
+        zb_tag(id, text);
+        JS_FreeCString(ctx, text);
+    }
+    JS_FreeValue(ctx, s);
+    return 0;
+}
+
 JSValue js_buy_market(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     double qty, b[4];
     if (JS_ToFloat64(ctx, &qty, argv[0])) return JS_EXCEPTION;
     if (read_brackets(ctx, argc, argv, 1, b)) return JS_EXCEPTION;
 
-    return JS_NewFloat64(ctx, zb_buy_market(qty, b[0], b[1], b[2], b[3]));
+    double id = zb_buy_market(qty, b[0], b[1], b[2], b[3]);
+    if (read_tag(ctx, argc, argv, 1, id)) return JS_EXCEPTION;
+    return JS_NewFloat64(ctx, id);
 }
 
 JSValue js_sell_market(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -55,7 +75,9 @@ JSValue js_sell_market(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     if (JS_ToFloat64(ctx, &qty, argv[0])) return JS_EXCEPTION;
     if (read_brackets(ctx, argc, argv, 1, b)) return JS_EXCEPTION;
 
-    return JS_NewFloat64(ctx, zb_sell_market(qty, b[0], b[1], b[2], b[3]));
+    double id = zb_sell_market(qty, b[0], b[1], b[2], b[3]);
+    if (read_tag(ctx, argc, argv, 1, id)) return JS_EXCEPTION;
+    return JS_NewFloat64(ctx, id);
 }
 
 JSValue js_buy_limit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -66,7 +88,9 @@ JSValue js_buy_limit(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     if (JS_ToFloat64(ctx, &qty, argv[1])) return JS_EXCEPTION;
     if (read_brackets(ctx, argc, argv, 2, b)) return JS_EXCEPTION;
 
-    return JS_NewFloat64(ctx, zb_buy_limit(price, qty, b[0], b[1], b[2], b[3]));
+    double id = zb_buy_limit(price, qty, b[0], b[1], b[2], b[3]);
+    if (read_tag(ctx, argc, argv, 2, id)) return JS_EXCEPTION;
+    return JS_NewFloat64(ctx, id);
 }
 
 JSValue js_sell_limit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -77,7 +101,9 @@ JSValue js_sell_limit(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     if (JS_ToFloat64(ctx, &qty, argv[1])) return JS_EXCEPTION;
     if (read_brackets(ctx, argc, argv, 2, b)) return JS_EXCEPTION;
 
-    return JS_NewFloat64(ctx, zb_sell_limit(price, qty, b[0], b[1], b[2], b[3]));
+    double id = zb_sell_limit(price, qty, b[0], b[1], b[2], b[3]);
+    if (read_tag(ctx, argc, argv, 2, id)) return JS_EXCEPTION;
+    return JS_NewFloat64(ctx, id);
 }
 
 JSValue js_position_count(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {

@@ -7,6 +7,7 @@
 typedef struct { position *items; int len, cap; } position_list;
 typedef struct { order *items; int len, cap; } order_list;
 typedef struct { fill *items; int len, cap; } fill_list;
+typedef struct { char **items; int len, cap; } tag_list;
 
 struct account {
     double start_balance, balance;
@@ -17,6 +18,7 @@ struct account {
     position_list closed;
     order_list active;
     fill_list fills;
+    tag_list tags;
     // order_list done; (todo future maybe...)
 
     int32_t equity_history_length;
@@ -39,3 +41,5 @@ struct account {
 
 struct account init_account(struct config *c);
 void destroy_account(struct account *a);
+void tag_order(struct account *a, uint64_t id, const char *tag);
+const char *tag_text(struct account *a, uint32_t tag);

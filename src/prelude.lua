@@ -28,6 +28,7 @@ double zb_buy_market(double qty, double sl, double sl_qty, double tp, double tp_
 double zb_sell_market(double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_buy_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
 double zb_sell_limit(double price, double qty, double sl, double sl_qty, double tp, double tp_qty);
+void zb_tag(double order_id, const char *tag);
 void zb_close(double id);
 void zb_flatten(void);
 void zb_mark(int side);
@@ -74,11 +75,42 @@ local function brackets(o)
     return sl, sl_qty, tp, tp_qty
 end
 
+-- tags are stored as json
+local function json(v)
+    local t = type(v)
+    if t == "string" then
+        return '"' .. v:gsub('[%c"\\]', function(c)
+            if c == '"' or c == "\\" then return "\\" .. c end
+            return string.format("\\u%04x", c:byte())
+        end) .. '"'
+    elseif t == "number" then
+        if v ~= v or v == math.huge or v == -math.huge then return "null" end
+        return string.format("%.14g", v)
+    elseif t == "boolean" then
+        return tostring(v)
+    elseif t == "table" then
+        local out = {}
+        -- a list if it has [1], else an object
+        if v[1] ~= nil then
+            for i = 1, #v do out[i] = json(v[i]) end
+            return "[" .. table.concat(out, ",") .. "]"
+        end
+        for k, x in pairs(v) do out[#out + 1] = json(tostring(k)) .. ":" .. json(x) end
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+    return "null"
+end
+
+local function tagged(id, o)
+    if id ~= 0 and o and o.tag ~= nil then C.zb_tag(id, json(o.tag)) end
+    return id
+end
+
 broker = {}
-function broker.buyMarket(qty, o) return C.zb_buy_market(qty, brackets(o)) end
-function broker.sellMarket(qty, o) return C.zb_sell_market(qty, brackets(o)) end
-function broker.buyLimit(price, qty, o) return C.zb_buy_limit(price, qty, brackets(o)) end
-function broker.sellLimit(price, qty, o) return C.zb_sell_limit(price, qty, brackets(o)) end
+function broker.buyMarket(qty, o) return tagged(C.zb_buy_market(qty, brackets(o)), o) end
+function broker.sellMarket(qty, o) return tagged(C.zb_sell_market(qty, brackets(o)), o) end
+function broker.buyLimit(price, qty, o) return tagged(C.zb_buy_limit(price, qty, brackets(o)), o) end
+function broker.sellLimit(price, qty, o) return tagged(C.zb_sell_limit(price, qty, brackets(o)), o) end
 function broker.positionCount() return C.zb_position_count() end
 function broker.equity() return C.zb_equity() end
 function broker.balance() return C.zb_balance() end

@@ -94,14 +94,25 @@ void update(uint32_t i) {
 
 | Call | |
 |---|---|
-| `broker.buyMarket(qty, { sl, tp })` / `broker.sellMarket(...)` | market entry |
-| `broker.buyLimit(price, qty, { sl, tp })` / `broker.sellLimit(...)` | limit entry |
+| `broker.buyMarket(qty, { sl, tp, tag })` / `broker.sellMarket(...)` | market entry |
+| `broker.buyLimit(price, qty, { sl, tp, tag })` / `broker.sellLimit(...)` | limit entry |
 | `broker.close(id)` | close one position |
 | `broker.flatten()` | close everything |
 | `broker.positionCount()` | number of open positions |
 | `broker.openPositions()` | list of open positions (fields below) |
 
 SL/TP are optional: either a price or `{ price, qty }`. With no qty it covers the whole position, sized when it triggers (so it covers partial fills and adds too).
+
+`tag` is optional too: any value (a string, a number, an object) that goes on the trade the order opens, so you can split results by why you entered:
+
+```js
+broker.buyMarket(1, { sl: low[i], tag: { trigger: "ifvg", sweep: low[i - 1] } });
+```
+
+- It shows up in `--out` (JSON: a `tag` field per trade, CSV: a `tag` column with the JSON text) and as a column in the `--html` trades table
+- Adding to an open position (same side, netting) keeps the first entry's tag
+- **C:** `zb_tag(id, "{\"trigger\": \"ifvg\"}")` right after placing the order. JSON text, or plain text that becomes a string
+- Pandas: `pd.json_normalize(json.load(open("out.json"))["trades"])` turns `tag.trigger` and `tag.sweep` into columns
 
 `openPositions()` fields:
 - **JS:** array of `{ id, orderId, price, startingQty, remainingQty, side, status, type, symbol, unrealized, openedAt, updatedAt, closedAt }`

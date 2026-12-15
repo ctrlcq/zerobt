@@ -64,7 +64,7 @@ Requirements: gcc 16+, cmake, LuaJIT. More in [build](docs/build.md).
 
 ```sh
 zbt <data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt> [strategy] [--config file.json] [--balance n]
-    [--slip pct] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]
+    [--slip pct|0.5pt] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]
 zbt fetch binance SYMBOL INTERVAL|funding FROM [TO] [--market spot|um] [--out file.bin|csv]
 zbt fetch dukascopy SYMBOL INTERVAL FROM [TO] [--point n] [--out file.bin]
 
@@ -79,7 +79,7 @@ The strategy is picked by extension: `.js` (QuickJS), `.lua` (LuaJIT), `.c`/`.cp
 | Flag | Does |
 |---|---|
 | `--config file.json` | account + market settings (see [config](docs/config.md)) |
-| `--balance n` `--slip pct` `--fee pct` | override the config file |
+| `--balance n` `--slip pct` `--fee pct` | override the config file. `--slip 0.5pt` slips a fixed price amount instead of a % (forex pips, futures ticks) |
 | `--out file.json\|csv` | export results (see [results](docs/engine.md#results)) |
 | `--html report.html` | one self-contained page with charts, works offline (see [HTML report](docs/engine.md#html-report)) |
 | `--series name=file.csv` | an extra `time,value` series (funding, OI, etc...) as a global like `close`, known at the close of its bar (see [extra series](docs/strategies.md#api-js--lua)) |

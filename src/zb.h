@@ -52,6 +52,8 @@ static inline int64_t zb_day(double t){ return (int64_t)t / 86400; }
 
 double zb_param(const char *name, double def, double min, double max, double step);
 void zb_set_params(double *values);
+int zb_param_override(const char *arg);
+int zb_check_overrides(const char *path);
 void zb_set_quiet(bool quiet);
 bool zb_quiet(void);
 

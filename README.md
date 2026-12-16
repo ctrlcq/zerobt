@@ -64,7 +64,7 @@ Requirements: gcc 16+, cmake, LuaJIT. More in [build](docs/build.md).
 
 ```sh
 zbt <data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt> [strategy] [--config file.json] [--balance n]
-    [--slip pct|0.5pt] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]
+    [--slip pct|0.5pt] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--param name=value] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]
 zbt fetch binance SYMBOL INTERVAL|funding FROM [TO] [--market spot|um] [--out file.bin|csv]
 zbt fetch dukascopy SYMBOL INTERVAL FROM [TO] [--point n] [--out file.bin]
 
@@ -87,6 +87,7 @@ The strategy is picked by extension: `.js` (QuickJS), `.lua` (LuaJIT), `.c`/`.cp
 | `@list.txt` | instead of one data source: a `--study` pooled over every file in the list, one spec or path per line (see [many files](docs/strategies.md#many-files)) |
 | `--base data` | `--study` compares each event to this data (like BTC) over the same bars, instead of the coin's own average |
 | `--baseline` | compare the trades against 1000 random-side and random-time replays (see [baseline](docs/engine.md#baseline)) |
+| `--param name=value` | set a `param()` without editing the strategy, repeatable. A sweep keeps it fixed, an unknown name is an error |
 | `--sweep` | run every combination of the strategy's `param()`s, print the top 10 |
 | `--sort stat` | stat to rank sweeps by (default `equity`) |
 | `--split 0.7` | train on the first 70% of bars, test on the rest (see [sweeps](docs/strategies.md#train--test-split)) |

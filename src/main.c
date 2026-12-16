@@ -8,6 +8,7 @@
 #include "baseline.h"
 #include "study.h"
 #include "trials.h"
+#include "zb.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -50,6 +51,8 @@ int main(int argc, char* argv[]){
     const char *series[MAX_SERIES];
     int series_count = 0;
     int horizons[MAX_HORIZONS], horizon_count = 0;
+    const char *params[MAX_SWEEP_PARAMS];
+    int param_count = 0;
     for(int i = 1; i < argc; i++){
         if(strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0){
             printf("zbt %s\n", ZB_VERSION);
@@ -109,6 +112,9 @@ int main(int argc, char* argv[]){
             if(horizon_count < 1) return 1;
         }else if(strcmp(argv[i], "--base") == 0 && i + 1 < argc){
             base_spec = argv[++i];
+        }else if(strcmp(argv[i], "--param") == 0 && i + 1 < argc){
+            if(zb_param_override(argv[++i])) return 1;
+            params[param_count++] = argv[i];
         }else if(strcmp(argv[i], "--threads") == 0 && i + 1 < argc){
             threads = atoi(argv[++i]);
         }else if(positional == 0){
@@ -120,7 +126,7 @@ int main(int argc, char* argv[]){
         }
     }
     if(!data_path){
-        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct|0.5pt] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
+        fprintf(stderr, "usage: %s data.json|data.bin|binance:SYMBOL:INTERVAL:FROM[:TO]|dukascopy:SYMBOL:INTERVAL:FROM[:TO]|@list.txt [strategy.js|strategy.lua] [--config file.json] [--balance n] [--slip pct|0.5pt] [--fee pct] [--out file.json|csv] [--html report.html] [--series name=file.csv] [--param name=value] [--study 1,4,24] [--base data] [--baseline] [--sweep] [--split 0.7] [--pbo 16] [--walk 5] [--sort stat] [--threads n] [--version]\n", argv[0]);
         return 1;
     }
     if(horizon_count && (sweeping || split || walk || baseline || out_path || report.path)){
@@ -173,6 +179,7 @@ int main(int argc, char* argv[]){
     if(config.symbol.slippage_points) trial_setting("slip_pt=%g", config.symbol.slippage_points);
 
     for(int i = 0; i < series_count; i++) trial_setting("series=%s", series[i]);
+    for(int i = 0; i < param_count; i++) trial_setting("param=%s", params[i]);
     if(horizon_count){
         char list[64] = {0};
         for(int i = 0, len = 0; i < horizon_count; i++) len += snprintf(list + len, sizeof list - len, i ? ",%d" : "%d", horizons[i]);
@@ -229,6 +236,13 @@ int main(int argc, char* argv[]){
     // 2. backtest, frontend picked by strategy extension
     if(horizon_count) study_start();
     run_strategy(&d, &account, path);
+    if(zb_check_overrides(path)){
+        if(horizon_count) study_free();
+        free_data(&d);
+        if(base_spec) free_data(&base);
+        destroy_account(&account);
+        return 1;
+    }
 
     // 3. export
     uint64_t end = get_microseconds();
@@ -387,6 +401,15 @@ int run_pool(const char *list, const char *path, struct config *config, const ch
         struct account account = init_account(config);
         study_start();
         run_strategy(&d, &account, path);
+        if(zb_check_overrides(path)){
+            destroy_account(&account);
+            free_data(&d);
+            fclose(f);
+            study_free();
+            for(int i = 0; i < n; i++) free(names[i]);
+            free(names);
+            return 1;
+        }
         study_collect(&d, at, horizons, count, base);
         if(d.length){
             from = fmin(from, d.t[0]);

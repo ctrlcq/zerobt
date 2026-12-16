@@ -205,7 +205,7 @@ The file has two columns, `time,value`, one row per value (a header line is skip
 - One value column per file for now
 
 **Misc:**
-- `param(name, default, min, max, step)` -> the default in a normal run, the combo's value in `--sweep`
+- `param(name, default, min, max, step)` -> the default in a normal run, the combo's value in `--sweep`. `--param len=50` sets it from the command line (repeatable). In a sweep that pins it to 50, and a name the strategy has no `param()` for is an error
 - `mark(side)` -> marks this bar as an event for [`--study`](#event-studies): `1` = expect up (the default), `-1` = expect down. C: `zb_mark(side)`. Does nothing in a normal run.
 - `console.log / debug / warn / error`: colored, muted during sweeps
 - Errors include line numbers: `at update (strategy.js:4:9)` / `strategy.lua:2: sma: length must be >= 1`

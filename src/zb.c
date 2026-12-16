@@ -21,6 +21,8 @@ _Thread_local struct zb {
 // filled by the first run and read only after that
 struct sweep sweep;
 
+struct { struct { char name[32]; double value; bool used; } items[MAX_SWEEP_PARAMS]; int count; } overrides;
+
 int find_param(const char *name);
 void attach_brackets(uint64_t id, uint8_t side, double sl, double sl_qty, double tp, double tp_qty);
 
@@ -136,6 +138,11 @@ double zb_param(const char *name, double def, double min, double max, double ste
     int i = find_param(name);
     if(zb.param_values) return i >= 0 ? zb.param_values[i] : def;
 
+    for(int k = 0; k < overrides.count; k++){
+        if(strcmp(overrides.items[k].name, name) != 0) continue;
+        overrides.items[k].used = true;
+        def = min = max = overrides.items[k].value;
+    }
     if(i < 0 && sweep.count < MAX_SWEEP_PARAMS){
         struct param *p = &sweep.params[sweep.count++];
         snprintf(p->name, sizeof(p->name), "%s", name);
@@ -145,6 +152,39 @@ double zb_param(const char *name, double def, double min, double max, double ste
         p->step = step > 0 ? step : 1;
     }
     return def;
+}
+
+// "name=value"
+int zb_param_override(const char *arg){
+    const char *eq = strchr(arg, '=');
+    char *end = NULL;
+    double v = eq ? strtod(eq + 1, &end) : 0;
+    int len = eq ? (int)(eq - arg) : 0;
+    if(!eq || len == 0 || len >= 32 || end == eq + 1 || *end || !isfinite(v)){
+        fprintf(stderr, "bad --param %s (like --param len=20)\n", arg);
+        return 1;
+    }
+    if(overrides.count == MAX_SWEEP_PARAMS){
+        fprintf(stderr, "at most %d --param\n", MAX_SWEEP_PARAMS);
+        return 1;
+    }
+    snprintf(overrides.items[overrides.count].name, 32, "%.*s", len, arg);
+    overrides.items[overrides.count++].value = v;
+    return 0;
+}
+
+int zb_check_overrides(const char *path){
+    int err = 0;
+    for(int k = 0; k < overrides.count; k++){
+        if(overrides.items[k].used) continue;
+        fprintf(stderr, "--param %s: %s has no param(\"%s\")", overrides.items[k].name, path, overrides.items[k].name);
+        err = 1;
+    }
+    if(!err) return 0;
+    fprintf(stderr, ", it has:");
+    for(int i = 0; i < sweep.count; i++) fprintf(stderr, " %s", sweep.params[i].name);
+    fprintf(stderr, sweep.count ? "\n" : " none\n");
+    return 1;
 }
 
 void zb_set_params(double *values){

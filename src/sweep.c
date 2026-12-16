@@ -99,6 +99,10 @@ int run_split(struct data *d, const char *path, struct config *config, double sp
     for(int i = 0; i < 2; i++){
         struct account a = init_account(config);
         run_strategy(&part[i], &a, path);
+        if(i == 0 && zb_check_overrides(path)){
+            destroy_account(&a);
+            return 1;
+        }
         struct results r = calculate_results(&a, &part[i]);
         printf("%-6s %8u ", i ? "test" : "train", part[i].length);
         print_row(&r);
@@ -127,6 +131,7 @@ int sweep_combos(struct data *train, const char *path, struct config *config, in
         run_strategy(train, &first, path);
         zb_set_quiet(false);
         destroy_account(&first);
+        if(zb_check_overrides(path)) return 0;
     }
     if(sweep.count == 0){
         fprintf(stderr, "%s has no param() calls, nothing to sweep\n", path);

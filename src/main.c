@@ -168,6 +168,7 @@ int main(int argc, char* argv[]){
     if(!isnan(slippage)) config.symbol.slippage = slippage;
     if(!isnan(slip_points)) config.symbol.slippage_points = slip_points;
     if(!isnan(fee)) config.symbol.maker = config.symbol.taker = fee;
+    zb_set_symbol(&config.symbol);
 
     struct data d;
     struct account account = init_account(&config);

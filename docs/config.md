@@ -57,6 +57,7 @@ Optional, per symbol. Without `market` there's no margin model, so any size is a
 | `initial` / `maintenance` | margin in % of notional (`qty * price * multiplier`) |
 | `initial_margin` / `maintenance_margin` | fixed margin per contract, used instead of the % ones |
 | `multiplier` | contract size / point value (default 1). PnL, fees and margin all scale by it |
+| `tick` | smallest price step (ES: 0.25). The engine doesn't use it, strategies read it as `symbol.tick` |
 | `shortable` | `true` / `false` |
 
 - **Orders:** an entry is rejected (returns id 0 with no sl/tp attached) when free margin can't cover its margin + taker fee. Free margin = equity − margin on open positions − margin on pending entries. Reducing a position is always allowed however, and shorts are rejected when not shortable. It's checked again at the fill price, so an entry that no longer fits gets canceled along with its sl/tp

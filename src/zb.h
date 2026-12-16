@@ -64,6 +64,18 @@ typedef struct {
     int side; // 0 long, 1 short
 } zb_pos;
 
+typedef struct {
+    const char *name, *market;
+    double multiplier, tick;
+    double maker, taker, slippage, slippage_points;
+    double initial, maintenance;               // % of notional
+    double initial_margin, maintenance_margin; // per contract, 0 = the % ones
+    int shortable;
+} zb_sym;
+
+void zb_set_symbol(const struct symbol_config *s);
+zb_sym zb_symbol(void);
+
 int zb_position_count(void);
 zb_pos zb_position(int i);
 

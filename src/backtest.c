@@ -163,6 +163,7 @@ int js_load_strategy(struct data *d, const char *path){
     JS_SetPropertyStr(ctx, global, "broker", broker);
     JS_SetPropertyStr(ctx, global, "param", JS_NewCFunction(ctx, js_param, "param", 5));
     JS_SetPropertyStr(ctx, global, "mark", JS_NewCFunction(ctx, js_mark, "mark", 1));
+    js_symbol(ctx, global);
     ta_register(ctx, global);
 
     JSValue console = JS_NewObject(ctx);

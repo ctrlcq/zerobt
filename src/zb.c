@@ -206,6 +206,30 @@ int find_param(const char *name){
     return -1;
 }
 
+static struct symbol_config symbol;
+
+void zb_set_symbol(const struct symbol_config *s){
+    symbol = *s;
+}
+
+zb_sym zb_symbol(void){
+    return (zb_sym){
+        .name = symbol.name,
+        .market = market_names[symbol.market],
+        .multiplier = symbol.multiplier,
+        .tick = symbol.tick,
+        .maker = symbol.maker,
+        .taker = symbol.taker,
+        .slippage = symbol.slippage,
+        .slippage_points = symbol.slippage_points,
+        .initial = symbol.initial,
+        .maintenance = symbol.maintenance,
+        .initial_margin = symbol.initial_margin,
+        .maintenance_margin = symbol.maintenance_margin,
+        .shortable = symbol.shortable,
+    };
+}
+
 int zb_position_count(void){
     return zb.account->open.len;
 }

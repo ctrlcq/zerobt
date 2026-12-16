@@ -10,7 +10,7 @@ int read_market(const char *path, cJSON *s, struct symbol_config *c);
 
 const char *config_keys[] = { "balance", "symbols", NULL };
 const char *symbol_keys[] = {
-    "market", "maker", "taker", "slippage", "slippage_points", "volume_pct", "multiplier", "leverage", "initial", "maintenance",
+    "market", "maker", "taker", "slippage", "slippage_points", "volume_pct", "multiplier", "tick", "leverage", "initial", "maintenance",
     "initial_margin", "maintenance_margin", "shortable", NULL
 };
 const char *market_names[] = { "none", "spot", "perp", "stock", "forex", "future", NULL };
@@ -101,12 +101,17 @@ int read_market(const char *path, cJSON *s, struct symbol_config *c){
     c->initial_margin = number(s, "initial_margin", c->initial_margin);
     c->maintenance_margin = number(s, "maintenance_margin", c->initial_margin ? c->initial_margin : c->maintenance_margin);
     c->multiplier = number(s, "multiplier", c->multiplier);
+    c->tick = number(s, "tick", c->tick);
 
     cJSON *sh = cJSON_GetObjectItem(s, "shortable");
     if(sh) c->shortable = cJSON_IsTrue(sh);
 
     if(c->market == MARKET_FUTURE && !c->initial_margin){
         fprintf(stderr, "%s: future needs \"initial_margin\" (per contract)\n", path);
+        return 1;
+    }
+    if(c->tick < 0){
+        fprintf(stderr, "%s: tick must be >= 0\n", path);
         return 1;
     }
     if(c->multiplier <= 0 || c->initial < 0 || c->maintenance < 0 || (c->initial && c->maintenance > c->initial)){

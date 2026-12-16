@@ -19,6 +19,15 @@ typedef struct {
     double opened_at;
     int side;
 } zb_pos;
+typedef struct {
+    const char *name, *market;
+    double multiplier, tick;
+    double maker, taker, slippage, slippage_points;
+    double initial, maintenance;
+    double initial_margin, maintenance_margin;
+    int shortable;
+} zb_sym;
+zb_sym zb_symbol(void);
 int zb_position_count(void);
 zb_pos zb_position(int i);
 double zb_equity(void);
@@ -46,6 +55,16 @@ high   = C.zb_series(2)
 low    = C.zb_series(3)
 close  = C.zb_series(4)
 volume = C.zb_series(5)
+
+-- the config's symbol, read only
+do
+    local s = C.zb_symbol()
+    local t = { name = ffi.string(s.name), market = ffi.string(s.market), multiplier = s.multiplier, tick = s.tick,
+                maker = s.maker, taker = s.taker, slippage = s.slippage, slippage_points = s.slippage_points,
+                initial = s.initial, maintenance = s.maintenance, initial_margin = s.initial_margin,
+                maintenance_margin = s.maintenance_margin, shortable = s.shortable ~= 0 }
+    symbol = setmetatable({}, { __index = t, __newindex = function(_, k) error("symbol." .. tostring(k) .. " is read only, set it in the config", 2) end })
+end
 
 -- time helpers
 function hour(t) return t % 86400 / 3600 end                 -- 13.5 = 13:30

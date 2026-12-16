@@ -12,6 +12,7 @@ struct symbol_config {
     // max % of bar volume filled per bar, 0 = unlimited
     double volume_pct;
     double multiplier;
+    double tick;
     // % of notional, 0 = none
     double initial, maintenance;
     // fixed per contract (futures), 0 = use the % ones

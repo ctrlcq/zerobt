@@ -175,6 +175,26 @@ JSValue js_flatten(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     return JS_UNDEFINED;
 }
 
+void js_symbol(JSContext *ctx, JSValue global){
+    zb_sym s = zb_symbol();
+    JSValue o = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, o, "name", JS_NewString(ctx, s.name));
+    JS_SetPropertyStr(ctx, o, "market", JS_NewString(ctx, s.market));
+    JS_SetPropertyStr(ctx, o, "multiplier", JS_NewFloat64(ctx, s.multiplier));
+    JS_SetPropertyStr(ctx, o, "tick", JS_NewFloat64(ctx, s.tick));
+    JS_SetPropertyStr(ctx, o, "maker", JS_NewFloat64(ctx, s.maker));
+    JS_SetPropertyStr(ctx, o, "taker", JS_NewFloat64(ctx, s.taker));
+    JS_SetPropertyStr(ctx, o, "slippage", JS_NewFloat64(ctx, s.slippage));
+    JS_SetPropertyStr(ctx, o, "slippage_points", JS_NewFloat64(ctx, s.slippage_points));
+    JS_SetPropertyStr(ctx, o, "initial", JS_NewFloat64(ctx, s.initial));
+    JS_SetPropertyStr(ctx, o, "maintenance", JS_NewFloat64(ctx, s.maintenance));
+    JS_SetPropertyStr(ctx, o, "initial_margin", JS_NewFloat64(ctx, s.initial_margin));
+    JS_SetPropertyStr(ctx, o, "maintenance_margin", JS_NewFloat64(ctx, s.maintenance_margin));
+    JS_SetPropertyStr(ctx, o, "shortable", JS_NewBool(ctx, s.shortable));
+    JS_FreezeObject(ctx, o);
+    JS_SetPropertyStr(ctx, global, "symbol", o);
+}
+
 JSValue js_mark(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     double side = 1;
     if(argc > 0 && !JS_IsUndefined(argv[0]) && JS_ToFloat64(ctx, &side, argv[0])) return JS_EXCEPTION;

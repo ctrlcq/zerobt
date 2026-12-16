@@ -12,12 +12,13 @@ double replay(int entry, int held, int side);
 uint64_t next_random(void);
 void print_runs(const char *name, double *avg, double strat);
 
-struct baseline { struct data *d; double fee, slip, slip_pts; uint64_t seed; } bl;
+struct baseline { struct data *d; double fee, slip, slip_pts, commission, mult; uint64_t seed; } bl;
 
 void print_baseline(struct account *acc, struct data *d, double fee, double slip){
     int n = acc->closed.len;
     if(!n || d->length < 2) return;
-    bl = (struct baseline){ .d = d, .fee = fee, .slip = slip, .slip_pts = acc->symbol.slippage_points, .seed = 0x9e3779b97f4a7c15 };
+    bl = (struct baseline){ .d = d, .fee = fee, .slip = slip, .slip_pts = acc->symbol.slippage_points,
+                           .commission = acc->symbol.commission, .mult = acc->symbol.multiplier, .seed = 0x9e3779b97f4a7c15 };
 
     int *entry = malloc(sizeof(int) * n * 3), *held = entry + n, *side = held + n;
     double strat = 0;
@@ -81,7 +82,7 @@ double replay(int entry, int held, int side){
     double buy = bl.d->o[entry] * (1 + side * bl.slip / 100) + side * bl.slip_pts;
     double sell = bl.d->o[out] * (1 - side * bl.slip / 100) - side * bl.slip_pts;
 
-    return (side * (sell - buy) - (buy + sell) * bl.fee / 100) / buy * 100;
+    return (side * (sell - buy) - (buy + sell) * bl.fee / 100 - 2 * bl.commission / bl.mult) / buy * 100;
 }
 
 // splitmix64

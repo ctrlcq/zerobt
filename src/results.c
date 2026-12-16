@@ -169,7 +169,7 @@ void print_warnings(struct results *r, struct symbol_config *s, const char *who)
 }
 
 bool in_points(struct symbol_config *s){
-    return s->multiplier != 1 || s->slippage_points > 0;
+    return s->multiplier != 1 || s->slippage_points > 0 || s->commission > 0;
 }
 
 void print_results(struct results *r, struct account *acc){

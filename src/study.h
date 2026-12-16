@@ -1,5 +1,6 @@
 #pragma once
 #include "data.h"
+#include "config.h"
 #include <stdint.h>
 
 #define MAX_HORIZONS 8
@@ -14,5 +15,5 @@ void study_mark(uint32_t bar, int side);
 void study_collect(struct data *d, int file, const int *horizons, int count, struct data *base);
 void study_dedupe(void);
 struct study_row study_row(int k);
-void print_study(const int *horizons, int count, double fee, double slip, double slip_pts, const char **files, const char *base);
+void print_study(const int *horizons, int count, struct symbol_config *s, const char **files, const char *base);
 void study_free(void);

@@ -119,7 +119,7 @@ broker.buyMarket(1, { sl: low[i], tag: { trigger: "ifvg", sweep: low[i - 1] } })
 - **Lua:** 1-indexed list of `{ id, order_id, price, qty, unrealized, opened_at, side }` (side 0 = long, 1 = short)
 - **C:** `zb_position_count()` + `zb_position(i)` → `zb_pos` (same fields as Lua)
 
-**Symbol:** `symbol` has the config's symbol, after `--fee` / `--slip`, with the same names as the config keys: `name` `market` `multiplier` `tick` `maker` `taker` `slippage` `slippage_points` `initial` `maintenance` `initial_margin` `maintenance_margin` `shortable`. Read only, so sizing can't drift from the config:
+**Symbol:** `symbol` has the config's symbol, after `--fee` / `--slip`, with the same names as the config keys: `name` `market` `multiplier` `tick` `maker` `taker` `commission` `slippage` `slippage_points` `initial` `maintenance` `initial_margin` `maintenance_margin` `shortable`. Read only, so sizing can't drift from the config:
 
 ```js
 const risk = broker.equity() * 0.01;                                         // 1% per trade

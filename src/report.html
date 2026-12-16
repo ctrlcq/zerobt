@@ -521,6 +521,7 @@ function header() {
         c.symbol && c.symbol !== "symbol" ? h("span", { class: "chip" }, h("b", {}, c.symbol)) : null,
         h("span", { class: "chip" }, c.market && c.market !== "none" ? h("b", {}, `${c.market}${lev && c.market !== "spot" ? " " + lev + "×" : ""}`) : "no margin model"),
         h("span", { class: "chip" }, "fees ", h("b", {}, `${num(c.maker, 3).replace(/0$/, "")} / ${num(c.taker, 3).replace(/0$/, "")}%`)),
+        c.commission ? h("span", { class: "chip" }, "commission ", h("b", {}, `${+c.commission.toPrecision(4)}`), " per contract") : null,
         h("span", { class: "chip" }, "slippage ", h("b", {}, c.slippage_points && !c.slippage ? `${+c.slippage_points.toPrecision(4)} pt`
           : `${+(c.slippage || 0).toPrecision(4)}%${c.slippage_points ? ` + ${+c.slippage_points.toPrecision(4)} pt` : ""}`)),
         c.volume_pct ? h("span", { class: "chip" }, "max ", h("b", {}, `${c.volume_pct}%`), " of bar volume") : null,
@@ -528,7 +529,7 @@ function header() {
     theme));
 }
 
-const inPoints = c => (c.multiplier || 1) !== 1 || c.slippage_points > 0;
+const inPoints = c => (c.multiplier || 1) !== 1 || c.slippage_points > 0 || c.commission > 0;
 
 function warnings(r, who) {
   const c = D.config || {}, out = [];

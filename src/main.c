@@ -252,7 +252,7 @@ int main(int argc, char* argv[]){
 
     if(horizon_count){
         study_collect(&d, 0, horizons, horizon_count, base_spec ? &base : NULL);
-        print_study(horizons, horizon_count, config.symbol.taker, config.symbol.slippage, config.symbol.slippage_points, NULL, base_spec);
+        print_study(horizons, horizon_count, &config.symbol, NULL, base_spec);
         int err = trial_log("study", path, data_arg, config_path, &d);
         study_free();
         free_data(&d);
@@ -426,7 +426,7 @@ int run_pool(const char *list, const char *path, struct config *config, const ch
     printf("\nran %d files in %zums (%zuus)%s", n - failed, (end - start) / 1000, end - start, failed ? "" : "\n");
     if(failed) printf(", %d failed to load (errors above)\n", failed);
 
-    print_study(horizons, count, config->symbol.taker, config->symbol.slippage, config->symbol.slippage_points, (const char **)names, base_spec);
+    print_study(horizons, count, &config->symbol, (const char **)names, base_spec);
     trial_span(from, to, bars);
     int err = trial_log("study", path, list, config_path, NULL);
 

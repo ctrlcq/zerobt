@@ -22,7 +22,7 @@ typedef struct {
 typedef struct {
     const char *name, *market;
     double multiplier, tick;
-    double maker, taker, slippage, slippage_points;
+    double maker, taker, commission, slippage, slippage_points;
     double initial, maintenance;
     double initial_margin, maintenance_margin;
     int shortable;
@@ -60,7 +60,7 @@ volume = C.zb_series(5)
 do
     local s = C.zb_symbol()
     local t = { name = ffi.string(s.name), market = ffi.string(s.market), multiplier = s.multiplier, tick = s.tick,
-                maker = s.maker, taker = s.taker, slippage = s.slippage, slippage_points = s.slippage_points,
+                maker = s.maker, taker = s.taker, slippage = s.slippage, slippage_points = s.slippage_points, commission = s.commission,
                 initial = s.initial, maintenance = s.maintenance, initial_margin = s.initial_margin,
                 maintenance_margin = s.maintenance_margin, shortable = s.shortable ~= 0 }
     symbol = setmetatable({}, { __index = t, __newindex = function(_, k) error("symbol." .. tostring(k) .. " is read only, set it in the config", 2) end })

@@ -35,6 +35,7 @@ double maintenance(double qty);
 void check_liquidation(double open, double low, double high);
 double position_qty(uint64_t id);
 double slipped(order *o, double price);
+double fee_of(double price, double qty, double rate);
 bool can_fill(order *o);
 double take(order *o);
 bool limit_hit(order *o, double ref, double low, double high, double *price);
@@ -64,6 +65,8 @@ _Thread_local struct state {
     uint8_t mode;
     double slip, slip_pts;
     double maker, taker;
+    // $ per contract per fill
+    double commission;
     double mult;
     double liquidity;
     double liq;
@@ -80,6 +83,7 @@ struct matching_engine matching_engine_init(struct account *account){
     state.mode = MODE_NETTING;
     state.slip = account->symbol.slippage;
     state.slip_pts = account->symbol.slippage_points;
+    state.commission = account->symbol.commission;
     state.mult = account->symbol.multiplier;
     state.maker = account->symbol.maker * state.mult;
     state.taker = account->symbol.taker * state.mult;
@@ -287,6 +291,11 @@ void check_brackets(double open, double low, double high){
     }
 }
 
+// % of the value + a fixed commission per contract
+double fee_of(double price, double qty, double rate){
+    return price * qty * rate / 100 + qty * state.commission;
+}
+
 double slipped(order *o, double price){
     int dir = o->side == SIDE_LONG ? 1 : -1;
     return price * (1 + dir * state.slip / 100) + dir * state.slip_pts;
@@ -379,7 +388,7 @@ void exec_fill(order *o, double qty, double price){
     }
 
     double rate = o->type == TYPE_LIMIT ? state.maker : state.taker;
-    state.account->balance -= price * (t.qty + t.flip_qty) * rate / 100;
+    state.account->balance -= fee_of(price, t.qty + t.flip_qty, rate);
     state.liq_dirty = true;
 
     fill fill = {
@@ -390,7 +399,7 @@ void exec_fill(order *o, double qty, double price){
         .price = price,
         .qty = t.qty,
         .pnl = t.pnl,
-        .fee = price * t.qty * rate / 100,
+        .fee = fee_of(price, t.qty, rate),
     };
 
     if(done){
@@ -409,7 +418,7 @@ void exec_fill(order *o, double qty, double price){
         fill.position_id = t.flip_id;
         fill.qty = t.flip_qty;
         fill.pnl = 0;
-        fill.fee = price * t.flip_qty * rate / 100;
+        fill.fee = fee_of(price, t.flip_qty, rate);
         PUSH(state.account->fills, fill);
     }
 }
@@ -556,7 +565,7 @@ bool margin_ok(uint8_t side, double qty, double price, order *self){
     if(unlimited) return true;
 
     // 2. check room for this one + its fee
-    double fee = price * qty * state.taker / 100;
+    double fee = fee_of(price, qty, state.taker);
     return free_margin(self) - margin(add, price) - fee >= 0;
 }
 

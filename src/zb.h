@@ -67,7 +67,7 @@ typedef struct {
 typedef struct {
     const char *name, *market;
     double multiplier, tick;
-    double maker, taker, slippage, slippage_points;
+    double maker, taker, commission, slippage, slippage_points;
     double initial, maintenance;               // % of notional
     double initial_margin, maintenance_margin; // per contract, 0 = the % ones
     int shortable;

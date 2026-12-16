@@ -222,6 +222,7 @@ zb_sym zb_symbol(void){
         .taker = symbol.taker,
         .slippage = symbol.slippage,
         .slippage_points = symbol.slippage_points,
+        .commission = symbol.commission,
         .initial = symbol.initial,
         .maintenance = symbol.maintenance,
         .initial_margin = symbol.initial_margin,

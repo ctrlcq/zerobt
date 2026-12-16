@@ -186,6 +186,7 @@ void js_symbol(JSContext *ctx, JSValue global){
     JS_SetPropertyStr(ctx, o, "taker", JS_NewFloat64(ctx, s.taker));
     JS_SetPropertyStr(ctx, o, "slippage", JS_NewFloat64(ctx, s.slippage));
     JS_SetPropertyStr(ctx, o, "slippage_points", JS_NewFloat64(ctx, s.slippage_points));
+    JS_SetPropertyStr(ctx, o, "commission", JS_NewFloat64(ctx, s.commission));
     JS_SetPropertyStr(ctx, o, "initial", JS_NewFloat64(ctx, s.initial));
     JS_SetPropertyStr(ctx, o, "maintenance", JS_NewFloat64(ctx, s.maintenance));
     JS_SetPropertyStr(ctx, o, "initial_margin", JS_NewFloat64(ctx, s.initial_margin));

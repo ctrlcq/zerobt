@@ -10,7 +10,7 @@ int read_market(const char *path, cJSON *s, struct symbol_config *c);
 
 const char *config_keys[] = { "balance", "symbols", NULL };
 const char *symbol_keys[] = {
-    "market", "maker", "taker", "slippage", "slippage_points", "volume_pct", "multiplier", "tick", "leverage", "initial", "maintenance",
+    "market", "maker", "taker", "commission", "slippage", "slippage_points", "volume_pct", "multiplier", "tick", "leverage", "initial", "maintenance",
     "initial_margin", "maintenance_margin", "shortable", NULL
 };
 const char *market_names[] = { "none", "spot", "perp", "stock", "forex", "future", NULL };
@@ -52,6 +52,11 @@ int read_config(const char *path, struct config *c){
         snprintf(c->symbol.name, sizeof c->symbol.name, "%s", s->string);
         c->symbol.maker = number(s, "maker", c->symbol.maker);
         c->symbol.taker = number(s, "taker", c->symbol.taker);
+        c->symbol.commission = number(s, "commission", c->symbol.commission);
+        if(c->symbol.commission < 0){
+            fprintf(stderr, "%s: commission must be >= 0\n", path);
+            err = 1;
+        }
         c->symbol.slippage = number(s, "slippage", c->symbol.slippage);
         c->symbol.slippage_points = number(s, "slippage_points", c->symbol.slippage_points);
         c->symbol.volume_pct = number(s, "volume_pct", c->symbol.volume_pct);

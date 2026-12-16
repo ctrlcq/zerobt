@@ -48,7 +48,7 @@ Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
 
 **Warnings** for results that look better than they'd trade:
 - **break-even fee below 0.05%:** the edge per trade is smaller than what an exchange charges (Binance: ~0.02% maker, 0.05% futures taker, 0.1% spot taker per fill). Lots of tiny trades with a huge return and 0 fees is a classic case
-- **futures / forex** (a `multiplier` other than 1, or `slippage_points` set): costs there are in price points, so the break-even line is in points instead, `+0.149 pt per fill on top of today's costs`, and the warning fires when it's under 1 `tick` (or under `slippage_points` with no tick): `+0.149 pt per fill wipes out the profit, less than 1 tick (0.25)`. Sweeps and `--split` show it as the `be pt` column
+- **futures / forex** (a `multiplier` other than 1, `slippage_points` or `commission` set): costs there are in price points, so the break-even line is in points instead, `+0.149 pt per fill on top of today's costs`, and the warning fires when it's under 1 `tick` (or under `slippage_points` with no tick): `+0.149 pt per fill wipes out the profit, less than 1 tick (0.25)`. Sweeps and `--split` show it as the `be pt` column
 - **equity hit 0 with no `market` in the config:** nothing checks margin, so a `buyMarket(1)` on BTC with $10k is ~10× leverage and the returns (and drawdowns) are that much bigger
 
 <details>

@@ -60,7 +60,7 @@ void chain(struct oos *o, struct account *a, struct results *r);
 int check_sort(const char *sort);
 int sweep_combos(struct data *train, const char *path, struct config *config, int threads, int blocks, bool verbose);
 void print_date(double t);
-void print_row(struct results *s);
+void print_row(struct results *s, bool pts);
 double deflated_sharpe(int combos, double *noise);
 double norm_cdf(double x);
 void block_sums(struct account *a, double *b);
@@ -95,7 +95,8 @@ int run_split(struct data *d, const char *path, struct config *config, double sp
     uint32_t cut = d->length * split;
     struct data part[2] = { data_slice(d, 0, cut), data_slice(d, cut, d->length) };
 
-    printf("\n%-6s %8s %12s %9s %9s %7s %7s %7s %7s %8s\n", "", "bars", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf", "be fee%");
+    bool pts = in_points(&config->symbol);
+    printf("\n%-6s %8s %12s %9s %9s %7s %7s %7s %7s %8s\n", "", "bars", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf", pts ? "be pt" : "be fee%");
     for(int i = 0; i < 2; i++){
         struct account a = init_account(config);
         run_strategy(&part[i], &a, path);
@@ -105,7 +106,7 @@ int run_split(struct data *d, const char *path, struct config *config, double sp
         }
         struct results r = calculate_results(&a, &part[i]);
         printf("%-6s %8u ", i ? "test" : "train", part[i].length);
-        print_row(&r);
+        print_row(&r, pts);
         printf("\n");
         trial_result("%s: trades=%.0f avg=%+.4f%% ret=%.2f%% sharpe=%.2f", i ? "test" : "train",
                      r.trades, r.avg_trade_pct, r.return_pct, r.sharpe);
@@ -194,6 +195,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
         printf("train %u bars, test %u bars\n", train.length, test.length);
     }
 
+    bool pts = in_points(&config->symbol);
     int combos = sweep_combos(&train, path, config, threads, blocks, true);
     if(!combos) return 1;
 
@@ -205,7 +207,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     printf("\nsorted by %s%s\n", sort, split ? " on train" : "");
     if(split) printf("%-17s | %s\n", "train", "test");
     if(split) printf("%9s %7s | %9s %9s %7s %7s", "return%", "sharpe", "return%", "maxdd%", "sharpe", "trades");
-    else printf("%12s %9s %9s %7s %7s %7s %7s %8s", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf", "be fee%");
+    else printf("%12s %9s %9s %7s %7s %7s %7s %8s", "equity", "return%", "maxdd%", "sharpe", "trades", "win%", "pf", pts ? "be pt" : "be fee%");
     for(int i = 0; i < sweep.count; i++) printf(" %12s", sweep.params[i].name);
     printf("\n");
 
@@ -218,7 +220,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
             printf("%9.2f %7.2f | %9.2f %9.2f %7.2f %7.0f",
                    s->return_pct, s->sharpe, t->return_pct, t->max_dd_pct, t->sharpe, t->trades);
         }else{
-            print_row(s);
+            print_row(s, pts);
         }
         for(int i = 0; i < sweep.count; i++) printf(" %12g", values[i]);
         printf("\n");
@@ -235,7 +237,7 @@ int run_sweep(struct data *d, const char *path, struct config *config, int threa
     if(!isnan(p))
         printf("pbo %.2f  (in %.0f%% of %d train/test splits the best sharpe on train was below the median on test)\n",
                p, p * 100, splits);
-    if(job.results[0].stats.equity != -INFINITY) print_warnings(&job.results[0].stats, config->symbol.market, "top one: ");
+    if(job.results[0].stats.equity != -INFINITY) print_warnings(&job.results[0].stats, &config->symbol, "top one: ");
 
     struct results *best = &job.results[0].stats;
     trial_count(combos);
@@ -547,9 +549,9 @@ void unload(void){
     }
 }
 
-void print_row(struct results *s){
+void print_row(struct results *s, bool pts){
     printf("%12.2f %9.2f %9.2f %7.2f %7.0f %7.2f %7.2f %8.4f",
-           s->equity, s->return_pct, s->max_dd_pct, s->sharpe, s->trades, s->win_rate, s->profit_factor, s->breakeven_fee);
+           s->equity, s->return_pct, s->max_dd_pct, s->sharpe, s->trades, s->win_rate, s->profit_factor, pts ? s->breakeven_pts : s->breakeven_fee);
 }
 
 void show_progress(double started){
@@ -597,7 +599,7 @@ int by_stat(const void *a, const void *b){
 
 int sweep_report(struct data *full, struct results *tested, int top, double *info, const char *sort){
     const char *cols[] = { "return_pct", "max_dd_pct", "sharpe", "trades", "win_rate", "profit_factor",
-                           "breakeven_fee", "avg_trade_pct", "equity", sort };
+                           in_points(&job.config.symbol) ? "breakeven_pts" : "breakeven_fee", "avg_trade_pct", "equity", sort };
     int ncols = sizeof cols / sizeof cols[0], stats[16];
     for(int i = 0; i < ncols; i++) stats[i] = find_stat(cols[i]);
 

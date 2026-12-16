@@ -12,7 +12,7 @@
 const struct stat_field stat_fields[] = {
     STAT(equity), STAT(balance), STAT(profit), STAT(return_pct),
     STAT(max_dd), STAT(max_dd_pct), STAT(sharpe), STAT(bar_seconds), STAT(exposure_pct), STAT(skew), STAT(kurt),
-    STAT(fills), STAT(fees), STAT(breakeven_fee), STAT(trades), STAT(wins), STAT(win_rate),
+    STAT(fills), STAT(fees), STAT(breakeven_fee), STAT(breakeven_pts), STAT(trades), STAT(wins), STAT(win_rate),
     STAT(avg_win), STAT(avg_loss), STAT(avg_trade_pct), STAT(profit_factor), STAT(best), STAT(worst),
     STAT(open_positions), STAT(unrealized),
 };
@@ -40,13 +40,15 @@ struct results calculate_results(struct account *acc, struct data *d){
         .profit = acc->equity - acc->start_balance,
     };
     r.return_pct = r.profit / acc->start_balance * 100;
-    double traded = 0;
+    double traded = 0, contracts = 0;
     for(int i = 0; i < acc->fills.len; i++){
         r.fees += acc->fills.items[i].fee;
         traded += acc->fills.items[i].price * acc->fills.items[i].qty;
+        contracts += acc->fills.items[i].qty;
     }
     traded *= acc->symbol.multiplier;
     r.breakeven_fee = traded > 0 ? (r.profit + r.fees) / traded * 100 : 0;
+    r.breakeven_pts = contracts > 0 ? r.profit / (contracts * acc->symbol.multiplier) : 0;
 
     // 1. drawdown + sharpe
     double *e = acc->equity_history;
@@ -148,14 +150,26 @@ void set_colors(void){
 }
 
 // warn when a backtest looks better than it would trade
-void print_warnings(struct results *r, int market, const char *who){
+void print_warnings(struct results *r, struct symbol_config *s, const char *who){
     set_colors();
-    if(r->max_dd_pct <= -100 && market == MARKET_NONE)
+    if(r->max_dd_pct <= -100 && s->market == MARKET_NONE)
         printf("%swarning: %sequity hit 0. without \"market\" in the config there's no margin check, so orders can be way bigger than the account%s\n",
                color.yellow, who, color.off);
-    if(r->profit > 0 && r->trades && r->breakeven_fee < 0.05)
+    if(!(r->profit > 0 && r->trades)) return;
+
+    if(in_points(s)){
+        double tick = s->tick ? s->tick : s->slippage_points;
+        if(tick && r->breakeven_pts < tick)
+            printf("%swarning: %s+%.4g pt per fill wipes out the profit, less than %s (%g)%s\n", color.yellow, who,
+                   r->breakeven_pts, s->tick ? "1 tick" : "the slippage already in", tick, color.off);
+    }else if(r->breakeven_fee < 0.05){
         printf("%swarning: %sbreak-even fee is %.4f%% per fill, below real fees (~0.02-0.1%%). try --fee 0.05 --slip 0.005%s\n",
                color.yellow, who, r->breakeven_fee, color.off);
+    }
+}
+
+bool in_points(struct symbol_config *s){
+    return s->multiplier != 1 || s->slippage_points > 0;
 }
 
 void print_results(struct results *r, struct account *acc){
@@ -170,8 +184,12 @@ void print_results(struct results *r, struct account *acc){
     printf("  %-14s %12s %9.2f%%  ", "exposure", "", r->exposure_pct);
     meter(r->exposure_pct / 100, "");
     printf("\n  %-14s %12.2f\n", "fees", r->fees);
-    printf("  %-14s %12s %9.4f%%  %sper fill, profit would be 0 at this fee%s\n",
-           "break-even fee", "", r->breakeven_fee, color.dim, color.off);
+    if(in_points(&acc->symbol))
+        printf("  %-14s %12s %+9.4g pt  %sper fill on top of today's costs, profit would be 0%s\n",
+               "break-even", "", r->breakeven_pts, color.dim, color.off);
+    else
+        printf("  %-14s %12s %9.4f%%  %sper fill, profit would be 0 at this fee%s\n",
+               "break-even fee", "", r->breakeven_fee, color.dim, color.off);
 
     int longs = 0;
     for(int i = 0; i < acc->closed.len; i++) longs += acc->closed.items[i].side == SIDE_LONG;

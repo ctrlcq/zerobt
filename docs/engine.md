@@ -48,6 +48,7 @@ Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
 
 **Warnings** for results that look better than they'd trade:
 - **break-even fee below 0.05%:** the edge per trade is smaller than what an exchange charges (Binance: ~0.02% maker, 0.05% futures taker, 0.1% spot taker per fill). Lots of tiny trades with a huge return and 0 fees is a classic case
+- **futures / forex** (a `multiplier` other than 1, or `slippage_points` set): costs there are in price points, so the break-even line is in points instead, `+0.149 pt per fill on top of today's costs`, and the warning fires when it's under 1 `tick` (or under `slippage_points` with no tick): `+0.149 pt per fill wipes out the profit, less than 1 tick (0.25)`. Sweeps and `--split` show it as the `be pt` column
 - **equity hit 0 with no `market` in the config:** nothing checks margin, so a `buyMarket(1)` on BTC with $10k is ~10× leverage and the returns (and drawdowns) are that much bigger
 
 <details>
@@ -63,6 +64,7 @@ Followed by 3 graphs: equity, drawdown %, and a trade PnL histogram.
 | Skew / kurt | of the same per-bar returns as the Sharpe. Kurtosis isn't excess (normal = 3) |
 | Exposure | % of bars with an open position at the close |
 | Break-even fee | `(profit + fees) / value of all fills`: the fee per fill (same unit as `--fee`) that would make net profit 0, keeping the same trades and slippage |
+| Break-even pt | `profit / (contracts filled * multiplier)`: extra price points against you on every fill, on top of the fees and slippage already paid, that would make net profit 0 (`breakeven_pts` in exports and `--sort`) |
 | Avg trade | net PnL of closed trades / their entry value, so a trade counts by its size |
 | Profit factor | gross wins / gross losses (`inf` with no losses) |
 | Held | closed trades' `closed_at - opened_at` in bars, median and max. 0 = closed in the bar it opened |

@@ -268,7 +268,7 @@ int main(int argc, char* argv[]){
 
     struct results r = calculate_results(&account, &d);
     print_results(&r, &account);
-    print_warnings(&r, config.symbol.market, "");
+    print_warnings(&r, &config.symbol, "");
     if(baseline) print_baseline(&account, &d, config.symbol.taker, config.symbol.slippage);
     int err = out_path ? write_results(out_path, &r, &account) : 0;
     if(report.path){

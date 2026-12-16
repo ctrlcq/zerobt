@@ -528,11 +528,17 @@ function header() {
     theme));
 }
 
+const inPoints = c => (c.multiplier || 1) !== 1 || c.slippage_points > 0;
+
 function warnings(r, who) {
   const c = D.config || {}, out = [];
   if (r.max_dd_pct <= -100 && c.market === "none")
     out.push([`${who}Equity hit 0. Without `, h("code", {}, "\"market\""), ` in the config there's no margin check, so orders can be far bigger than the account.`]);
-  if (r.profit > 0 && r.trades && r.breakeven_fee < 0.05)
+  const limit = c.tick || c.slippage_points;
+  if (r.profit > 0 && r.trades && inPoints(c)) {
+    if (limit && r.breakeven_pts < limit)
+      out.push([`${who}+${+r.breakeven_pts.toPrecision(4)} pt per fill wipes out the profit, less than ${c.tick ? "1 tick" : "the slippage already in"} (${limit}).`]);
+  } else if (r.profit > 0 && r.trades && r.breakeven_fee < 0.05)
     out.push([`${who}Break-even fee is ${num(r.breakeven_fee, 4)}% per fill, below real exchange fees (~0.02–0.1%). Try `, h("code", {}, "--fee 0.05 --slip 0.005"), "."]);
   for (const w of out) app.append(h("div", { class: "warn", role: "note" }, svg(ICON.warn), h("div", {}, ...w)));
 }
@@ -545,8 +551,11 @@ function kpis(r) {
     tile("Sharpe", num(r.sharpe), `skew ${num(r.skew)} · kurt ${num(r.kurt, 1)}`),
     tile("Trades", int(r.trades), `${num(r.win_rate, 1)}% win rate`),
     tile("Profit factor", num(r.profit_factor), `avg trade ${pct(r.avg_trade_pct, 4)}`),
-    tile("Break-even fee", num(r.breakeven_fee, 4) + "%", `per fill · you pay ${+(c.taker || 0).toPrecision(3)}%`,
-      r.profit > 0 && r.breakeven_fee < Math.max(0.05, c.taker || 0) ? "neg" : "")));
+    inPoints(c)
+      ? tile("Break-even", `${r.breakeven_pts >= 0 ? "+" : "−"}${+Math.abs(r.breakeven_pts).toPrecision(4)} pt`, "per fill, on top of today's costs",
+          r.profit > 0 && r.breakeven_pts < (c.tick || c.slippage_points || 0) ? "neg" : "")
+      : tile("Break-even fee", num(r.breakeven_fee, 4) + "%", `per fill · you pay ${+(c.taker || 0).toPrecision(3)}%`,
+          r.profit > 0 && r.breakeven_fee < Math.max(0.05, c.taker || 0) ? "neg" : "")));
 }
 
 function equitySection(run, split) {
@@ -691,7 +700,7 @@ const STAT_GROUPS = [
     ["max_dd", "Max drawdown"], ["max_dd_pct", "Max drawdown", "%"], ["sharpe", "Sharpe"], ["skew", "Skew"], ["kurt", "Kurtosis"]]],
   ["Trades", [["trades", "Trades", "int"], ["wins", "Wins", "int"], ["win_rate", "Win rate", "%"], ["avg_win", "Avg win"], ["avg_loss", "Avg loss"],
     ["avg_trade_pct", "Avg trade", "%4"], ["profit_factor", "Profit factor"], ["best", "Best"], ["worst", "Worst"]]],
-  ["Costs & exposure", [["fills", "Fills", "int"], ["fees", "Fees"], ["breakeven_fee", "Break-even fee", "%4"], ["exposure_pct", "Exposure", "%"],
+  ["Costs & exposure", [["fills", "Fills", "int"], ["fees", "Fees"], ["breakeven_fee", "Break-even fee", "%4"], ["breakeven_pts", "Break-even pt / fill"], ["exposure_pct", "Exposure", "%"],
     ["bar_seconds", "Bar length", "s"], ["open_positions", "Open positions", "int"], ["unrealized", "Unrealized"]]],
 ];
 function statsCard(r) {
@@ -757,8 +766,8 @@ function runSections(run, split) {
 
 // ---------- sweep ----------
 const COL_LABEL = { return_pct: "Return %", max_dd_pct: "Max DD %", sharpe: "Sharpe", trades: "Trades", win_rate: "Win %",
-  profit_factor: "PF", breakeven_fee: "BE fee %", avg_trade_pct: "Avg trade %", equity: "Equity" };
-const colFmt = (key, v) => key === "trades" ? int(v) : key === "breakeven_fee" || key === "avg_trade_pct" ? num(v, 4) : key === "equity" ? num(v, 0) : num(v);
+  profit_factor: "PF", breakeven_fee: "BE fee %", breakeven_pts: "BE pt", avg_trade_pct: "Avg trade %", equity: "Equity" };
+const colFmt = (key, v) => key === "trades" ? int(v) : key === "breakeven_fee" || key === "breakeven_pts" || key === "avg_trade_pct" ? num(v, 4) : key === "equity" ? num(v, 0) : num(v);
 
 function sweepSection(s) {
   const params = s.params, np = params.length, cols = s.cols.slice(0, -1), sortKey = s.sort;

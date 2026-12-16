@@ -37,8 +37,10 @@ FILE *report_open(struct data *d, struct config *c){
     fprintf(f, ", \"config\": {\"symbol\": ");
     json_str(f, s->name);
     fprintf(f, ", \"market\": \"%s\", \"balance\": %.10g, \"initial\": %.10g, \"maintenance\": %.10g, "
-               "\"maker\": %.10g, \"taker\": %.10g, \"slippage\": %.10g, \"slippage_points\": %.10g, \"volume_pct\": %.10g}",
-            market_names[s->market], c->balance, s->initial, s->maintenance, s->maker, s->taker, s->slippage, s->slippage_points, s->volume_pct);
+               "\"maker\": %.10g, \"taker\": %.10g, \"slippage\": %.10g, \"slippage_points\": %.10g, \"volume_pct\": %.10g, "
+               "\"multiplier\": %.10g, \"tick\": %.10g}",
+            market_names[s->market], c->balance, s->initial, s->maintenance, s->maker, s->taker, s->slippage, s->slippage_points, s->volume_pct,
+            s->multiplier, s->tick);
 
     return f;
 }
